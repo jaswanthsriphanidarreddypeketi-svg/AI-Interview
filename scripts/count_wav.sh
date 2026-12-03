@@ -1,0 +1,1 @@
+Get-ChildItem -Path "C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\fixtures\answers" -Filter *.wav | Measure-Object | Select-Object -ExpandProperty Count

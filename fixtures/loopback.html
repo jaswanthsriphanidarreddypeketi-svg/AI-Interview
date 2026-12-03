@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>loopback</title>
+<video id="r" autoplay muted playsinline width="320"></video>
+<script>
+// Two peer connections inside one page = a local "call". ?novideo=1 publishes audio only (to prove the checks can fail).
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: true,
+    video: q.has('novideo') ? false : { width: 640, height: 360, frameRate: 30 },
+  });
+  const a = new RTCPeerConnection(), b = new RTCPeerConnection();
+  a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate);
+  b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate);
+  b.ontrack = (e) => { document.getElementById('r').srcObject = e.streams[0]; };
+  a.createDataChannel('_reliable');
+  stream.getTracks().forEach((t) => a.addTrack(t, stream));
+  const offer = await a.createOffer(); await a.setLocalDescription(offer); await b.setRemoteDescription(offer);
+  const ans = await b.createAnswer(); await b.setLocalDescription(ans); await a.setRemoteDescription(ans);
+  window.__leave = () => { stream.getTracks().forEach((t) => t.stop()); a.close(); b.close(); };
+})();
+</script>

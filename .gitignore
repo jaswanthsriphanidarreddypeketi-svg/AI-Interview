@@ -1,0 +1,7 @@
+node_modules
+reports/*
+!reports/selftest
+test-results
+playwright-report
+.env
+fixtures/answer.wav

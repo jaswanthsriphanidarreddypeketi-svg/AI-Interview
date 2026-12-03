@@ -1,0 +1,130 @@
+<!doctype html><meta charset="utf-8"><title>mock interview</title>
+<style>
+body{font:16px system-ui;margin:30px}
+#ai-speaking{display:none;color:#c00}
+#done{display:none;font-weight:700}
+#transcriptPanel{display:none;border:1px solid #ddd;border-radius:8px;padding:10px;margin-top:12px;max-width:680px}
+#transcriptButton{padding:4px 6px;margin-top:10px}
+#transcriptButton svg{width:18px;height:18px}
+#transcript>div{margin:6px 0}
+@media (max-width:767px){#transcriptButton{display:none}}
+</style>
+<button id="start">Start interview</button>
+<p id="question" class="w-full h-full text-sm"></p><div id="ai-speaking">AI speaking…</div>
+<button id="transcriptButton" aria-label="Open transcript"><svg class="lucide lucide-message-square" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15a4 4 0 0 1-4 4H7l-4 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg></button>
+<div id="transcriptPanel"><p id="aiCaption" class="text-lg text-white font-semibold">Neha – AI Interviewer</p><div id="transcript"></div></div>
+<div id="done">Interview completed. Thank you for your time.</div>
+<script>
+// A fake AI interviewer using the real app's transcript structure:
+// a header <p> with "<speaker> · mm:ss" and a body <p> inside each transcript line.
+// The live question bubble is removed when the AI finishes speaking.
+// Test data is injected as window.__mock = { questions, transcripts, ... }.
+const M = window.__mock || {};
+const questions = (M.questions || []).map((q) => (typeof q === 'string' ? { text: q } : q));
+const transcripts = M.transcripts || [];
+let qi = 0, ans = 0, analyser, buf, startedAt = 0, panelOpen = false;
+const lines = [];
+const $ = (id) => document.getElementById(id);
+const panelNow = () => Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+function render() {
+  if (!panelOpen) return;
+  const box = $('transcript');
+  box.innerHTML = '';
+  lines.forEach((l) => {
+    const row = document.createElement('div');
+    const head = document.createElement('p');
+    head.className = 'text-xs text-neutral-400';
+    head.textContent = `${l.speaker} · ${fmt(l.at)}`;
+    const body = document.createElement('p');
+    body.className = 'text-sm text-neutral-200';
+    body.textContent = l.text;
+    row.appendChild(head);
+    row.appendChild(body);
+    box.appendChild(row);
+  });
+  // The real panel keeps an empty trailing line.
+  box.appendChild(document.createElement('div'));
+}
+
+function addLine(speaker, text, at) {
+  if (!text) return;
+  lines.push({ speaker, text, at: at === undefined ? panelNow() : at });
+  render();
+}
+
+$('transcriptButton').onclick = () => {
+  panelOpen = true;
+  $('transcriptPanel').style.display = 'block';
+  render();
+};
+
+function rms() {
+  analyser.getFloatTimeDomainData(buf);
+  let s = 0;
+  for (const v of buf) s += v * v;
+  return Math.sqrt(s / buf.length);
+}
+
+function ask() {
+  if (qi >= questions.length) {
+    $('question').textContent = '';
+    $('done').style.display = 'block';
+    return;
+  }
+  const q = questions[qi++];
+  $('question').textContent = q.text;
+  addLine('Neha', q.truncateAi ? `${q.text.slice(0, 16)}…` : q.text);
+  $('ai-speaking').style.display = 'block';
+  setTimeout(() => {
+    $('ai-speaking').style.display = 'none';
+    $('question').textContent = ''; // the live bubble is removed when the AI finishes speaking
+    if (q.noAnswer) {
+      if (q.done) { $('done').style.display = 'block'; return; }
+      setTimeout(ask, M.betweenMs === undefined ? 350 : M.betweenMs);
+      return;
+    }
+    listen(q);
+  }, M.speakMs === undefined ? 500 : M.speakMs);
+}
+
+function listen(q) {
+  let heard = false, lastLoud = 0;
+  const iv = setInterval(() => {
+    if (rms() > 0.02) { heard = true; lastLoud = Date.now(); }
+    else if (heard && Date.now() - lastLoud > (M.silenceMs === undefined ? 700 : M.silenceMs)) {
+      clearInterval(iv);
+      const said = q.transcript !== undefined ? q.transcript : (transcripts[ans++] || '');
+      if (!M.noCandidate) {
+        const parts = Array.isArray(said) ? said : [said];
+        parts.filter(Boolean).forEach((p) => addLine('Candidate', p));
+      }
+      setTimeout(ask, M.betweenMs === undefined ? 350 : M.betweenMs);
+    }
+  }, 100);
+}
+
+window.__mockState = () => ({
+  qi,
+  total: questions.length,
+  panelOpen,
+  lines: lines.length,
+  done: $('done').style.display,
+  question: $('question').textContent,
+  chat: window.__qaChat ? window.__qaChat.snapshot() : null,
+});
+
+$('start').onclick = async () => {
+  $('start').style.display = 'none';
+  startedAt = Date.now();
+  const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const ctx = new AudioContext();
+  const src = ctx.createMediaStreamSource(s);
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  buf = new Float32Array(analyser.fftSize);
+  src.connect(analyser);
+  ask();
+};
+</script>

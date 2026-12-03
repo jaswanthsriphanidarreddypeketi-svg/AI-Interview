@@ -1,0 +1,226 @@
+{
+  "note": "Real interview script. 'question' = exact text configured in job setup. 'answer' = what the bot will say. 'audio' = file generated in fixtures/answers. Main answers are capped at 75 words; follow-up and bank answers at 38 words.",
+  "prelude": [
+    {
+      "id": "intro",
+      "question": "How are you today?",
+      "answer": "I'm doing well, thank you. I'm ready to get started.",
+      "audio": "intro.wav"
+    },
+    {
+      "id": "intro2",
+      "question": "Sounds good?",
+      "answer": "Yes, sounds good. I'm ready when you are.",
+      "audio": "intro2.wav"
+    },
+    {
+      "id": "still-there",
+      "question": "Are you still there?",
+      "answer": "Yes, I'm here. Please go ahead with the question.",
+      "audio": "still-there.wav"
+    }
+  ],
+  "items": [
+    {
+      "id": "q1",
+      "question": "What is your notice period?",
+      "answer": "My current notice period is 30 days. However, I can discuss the possibility of an earlier release depending on the requirements.",
+      "audio": "q1.wav",
+      "type": "main",
+      "intents": ["notice", "period", "joining", "availability"]
+    },
+    {
+      "id": "q2",
+      "question": "Are you able to work onsite in Asia, or willing to relocate?",
+      "answer": "Yes, I'm currently based in India, and I'm comfortable working onsite in Asia. I'm also open to relocating if the role requires it.",
+      "audio": "q2.wav",
+      "type": "main",
+      "intents": ["onsite", "relocate", "relocation", "asia"]
+    },
+    {
+      "id": "q3",
+      "question": "Can you describe a recent project where you used Java, Python, or JavaScript? What challenges did you face, and how did you overcome them?",
+      "answer": "Recently I built a Playwright and JavaScript automation framework using the Page Object Model. A key challenge was flaky tests caused by asynchronous UI loading. I fixed it with stable locators, explicit wait strategies, and reusable helpers. I also added API checks for payloads, status codes, and authorization, which caught issues UI tests missed.",
+      "audio": "q3.wav",
+      "type": "main",
+      "intents": ["project", "javascript", "playwright", "challenge"]
+    },
+    {
+      "id": "q3-f1",
+      "question": "What specific libraries or frameworks did you use?",
+      "answer": "I used Playwright with JavaScript and Node.js, plus fixtures, page objects, and assertion libraries. For API testing I used HTTP requests and JavaScript assertions.",
+      "audio": "q3-f1.wav",
+      "type": "followup",
+      "parent": "q3",
+      "intents": ["libraries", "frameworks", "node", "assertions"]
+    },
+    {
+      "id": "q3-f2",
+      "question": "How did you ensure code quality?",
+      "answer": "I kept reusable methods, a clean folder structure, meaningful test names, and stable selectors. I reviewed results before committing and removed duplicate code.",
+      "audio": "q3-f2.wav",
+      "type": "followup",
+      "parent": "q3",
+      "intents": ["quality", "maintainable", "duplication", "standards"]
+    },
+    {
+      "id": "q4",
+      "question": "Describe a complex problem you encountered while developing software. How did you approach solving it?",
+      "answer": "During an authentication migration, I tested existing users, invited users, expired tokens, revoked access, and incomplete onboarding. I checked APIs, database records, and UI behavior separately. That exposed cases where the backend updated but the frontend stayed stuck on onboarding. I documented evidence, shared it with developers, and retested the fixes.",
+      "audio": "q4.wav",
+      "type": "main",
+      "intents": ["authentication", "migration", "complex", "onboarding"]
+    },
+    {
+      "id": "q4-f1",
+      "question": "What tools or methods did you use?",
+      "answer": "I used Postman for API checks, SQL for database verification, browser developer tools for debugging, and Linear for issue tracking. I covered positive, negative, and edge cases.",
+      "audio": "q4-f1.wav",
+      "type": "followup",
+      "parent": "q4",
+      "intents": ["postman", "sql", "methods", "linear"]
+    },
+    {
+      "id": "q4-f2",
+      "question": "Was the solution effective in the long term?",
+      "answer": "Yes. We fixed gaps across the UI, API, and database instead of only the visible issue. I also added regression scenarios so similar authentication problems would be caught earlier.",
+      "audio": "q4-f2.wav",
+      "type": "followup",
+      "parent": "q4",
+      "intents": ["effective", "longterm", "outcome", "recur"]
+    },
+    {
+      "id": "q5",
+      "question": "How do you approach collaborating with cross-functional teams to deliver high-quality products?",
+      "answer": "I start by clarifying requirements and involving product managers and developers early. I define expected behavior and edge cases before implementation. When I find issues, I share clear reproduction steps, expected versus actual results, and API or database evidence. I prioritize critical bugs and keep the team updated until fixes are validated. The goal is a stable product, not just finding bugs.",
+      "audio": "q5.wav",
+      "type": "main",
+      "intents": ["collaboration", "crossfunctional", "stakeholders", "communication"]
+    },
+    {
+      "id": "q5-f1",
+      "question": "Can you provide an example of a time you worked with a team to meet a tight deadline?",
+      "answer": "During an authentication migration, I prioritized login, invitations, token expiry, permissions, and account switching with developers. I split testing into smaller areas, reported blockers early, and retested fixes quickly to meet the deadline.",
+      "audio": "q5-f1.wav",
+      "type": "followup",
+      "parent": "q5",
+      "intents": ["deadline", "timeline", "urgent", "pressure"]
+    },
+    {
+      "id": "q5-f2",
+      "question": "What tools or processes did you use to ensure effective communication?",
+      "answer": "We used Linear for issue tracking, Slack for quick updates, and Postman for API checks. Every bug included reproduction steps, expected and actual results, and supporting evidence.",
+      "audio": "q5-f2.wav",
+      "type": "followup",
+      "parent": "q5",
+      "intents": ["slack", "updates", "tracking", "evidence"]
+    },
+    {
+      "id": "q6",
+      "question": "Have you participated in code reviews? If so, how do you approach providing constructive feedback?",
+      "answer": "Yes. I review automation code for readability, reusability, maintainability, and scenario coverage. In Playwright tests I check stable locators, proper waits, and reusable page methods. I give specific feedback with examples rather than simply saying something is wrong, and I explain the risk or maintenance cost behind each suggestion.",
+      "audio": "q6.wav",
+      "type": "main",
+      "intents": ["reviews", "feedback", "constructive", "codereview"]
+    },
+    {
+      "id": "q6-f1",
+      "question": "Can you share an example of when your feedback improved the code quality?",
+      "answer": "In one automation suite, several tests repeated the same login and navigation steps. I suggested reusable page methods and fixtures. That reduced duplication and made the tests easier to maintain.",
+      "audio": "q6-f1.wav",
+      "type": "followup",
+      "parent": "q6",
+      "intents": ["improved", "suggestion", "refactor", "simplification"]
+    },
+    {
+      "id": "q6-f2",
+      "question": "How do you handle disagreements during code reviews?",
+      "answer": "I first ask about the developer's reasoning, then explain my concern with a concrete example. If both approaches are valid, we compare trade-offs and choose the option that is more maintainable and reliable.",
+      "audio": "q6-f2.wav",
+      "type": "followup",
+      "parent": "q6",
+      "intents": ["disagreement", "conflict", "debate", "resolve"]
+    },
+    {
+      "id": "q7",
+      "question": "How do you approach troubleshooting and resolving technical issues?",
+      "answer": "I reproduce the issue and confirm expected behavior, then isolate whether it is frontend, backend, API, database, or integration. I check console errors, network requests, API responses, and database records. Once I find the root cause, I document clear evidence for the developer. After the fix, I retest the original scenario and run regression checks on related features.",
+      "audio": "q7.wav",
+      "type": "main",
+      "intents": ["troubleshooting", "rootcause", "investigate", "isolate"]
+    },
+    {
+      "id": "q7-f1",
+      "question": "Can you provide an example of a particularly challenging issue you resolved?",
+      "answer": "One issue involved cross-account access. By changing application or job IDs in API requests, a user might reach another account's data. I tested valid and invalid account combinations and shared the requests, responses, and reproduction steps with developers.",
+      "audio": "q7-f1.wav",
+      "type": "followup",
+      "parent": "q7",
+      "intents": ["challenging", "security", "access", "permissions"]
+    },
+    {
+      "id": "q7-f2",
+      "question": "What steps did you take to ensure the issue didn't recur?",
+      "answer": "I added positive and negative authorization tests, cross-account access checks, invalid IDs, unauthorized source IDs, and regression scenarios. This verifies access rules are enforced consistently across the relevant APIs.",
+      "audio": "q7-f2.wav",
+      "type": "followup",
+      "parent": "q7",
+      "intents": ["prevent", "hardening", "coverage", "authorization"]
+    }
+  ],
+  "bank": [
+    {
+      "id": "wait-strategies",
+      "intents": ["wait", "waits", "retry", "retries", "timeout", "flaky"],
+      "answer": "I use explicit waits for specific conditions rather than fixed sleeps. I wait for elements to be visible, enabled, or stable, and add retries only for genuinely transient network or animation delays.",
+      "audio": "wait-strategies.wav"
+    },
+    {
+      "id": "tools-used",
+      "intents": ["tooling", "stack", "environment", "setup"],
+      "answer": "I mainly use Playwright with JavaScript, Node.js, Postman, SQL, Git, and Linear. I also use browser developer tools for debugging and API validation.",
+      "audio": "tools-used.wav"
+    },
+    {
+      "id": "example-request",
+      "intents": ["example", "illustrate"],
+      "answer": "One example was an authentication migration where I tested existing users, invited users, expired tokens, and revoked access. I found a backend and frontend mismatch, documented the evidence, and retested the fix.",
+      "audio": "example-request.wav"
+    },
+    {
+      "id": "teamwork-example",
+      "intents": ["teamwork", "teammate"],
+      "answer": "On a tight authentication release, I worked with developers to prioritize login, invitations, token expiry, and permissions. I reported blockers early and retested fixes quickly so we could meet the deadline.",
+      "audio": "teamwork-example.wav"
+    },
+    {
+      "id": "as-mentioned",
+      "intents": ["mentioned", "earlier"],
+      "answer": "As I mentioned earlier, I focus on stable locators, explicit waits, reusable helpers, and clear evidence when reporting issues. I'd be happy to go deeper on any part.",
+      "audio": "as-mentioned.wav"
+    },
+    {
+      "id": "generic-1",
+      "intents": [],
+      "answer": "I have around two years of QA experience, mainly testing web applications. I build Playwright automation, write clear test cases, and report issues with solid evidence.",
+      "audio": "generic-1.wav"
+    },
+    {
+      "id": "generic-2",
+      "intents": [],
+      "answer": "My core strengths are Playwright with JavaScript, API testing, and careful regression coverage. I like turning repeated manual checks into reliable automated tests.",
+      "audio": "generic-2.wav"
+    },
+    {
+      "id": "generic-3",
+      "intents": [],
+      "answer": "I focus on understanding requirements, testing edge cases, and communicating clearly with developers. I also keep tests maintainable so the team can trust the results.",
+      "audio": "generic-3.wav"
+    }
+  ],
+  "fixed": {
+    "greeting": "Hello. I am {{agent_name}}, your AI interviewer. How are you today?",
+    "intro": "Perfect. I'm excited to learn about your experience and background. Just speak naturally at your own pace. We'll chat for about ten to fifteen minutes. Sounds good?",
+    "outro": "Thanks so much for your time today! That's all I had on my end. Our team will review the conversation and get back to you with next steps within a few business days. Have a great rest of your day!"
+  }
+}

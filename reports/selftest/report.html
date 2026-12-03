@@ -1,0 +1,195 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Self-test (local loopback)</title><style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#14181f;--mut:#5b6472;--line:#e3e6ea;--pass:#12a150;--warn:#c77700;--fail:#d92d20;--skip:#8a93a0}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1318;--card:#171c23;--fg:#e8ebf0;--mut:#9aa4b2;--line:#2a313b;--pass:#3ccf7a;--warn:#f0a43a;--fail:#ff6b5e;--skip:#76808d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:28px 20px 60px}h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:34px 0 10px;display:flex;gap:10px;align-items:center}h3{font-size:14px;margin:22px 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.sub{color:var(--mut);margin-bottom:18px}.pill{font-size:11px;font-weight:700;text-transform:uppercase;padding:2px 9px;border-radius:99px;color:#fff;letter-spacing:.04em}
+.pill.pass{background:var(--pass)}.pill.warn{background:var(--warn)}.pill.fail{background:var(--fail)}.pill.skip{background:var(--skip)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600;background:var(--bg)}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 22px 22px;margin-top:22px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.kpis div{background:var(--bg);border-radius:10px;padding:10px 12px}
+.kpis label{display:block;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.04em}.kpis b{font-size:15px}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:8px}.checks li{border:1px solid var(--line);border-left:4px solid var(--skip);border-radius:8px;padding:8px 12px;display:grid;grid-template-columns:1fr auto;gap:2px 10px}
+.checks li.pass{border-left-color:var(--pass)}.checks li.warn{border-left-color:var(--warn)}.checks li.fail{border-left-color:var(--fail)}.checks li div{grid-column:1/-1;color:var(--mut);font-size:13px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px}.chart{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.chart h4{margin:0 0 4px;font-size:13px}.chart h4 small{color:var(--mut);font-weight:400}.chart svg{width:100%;height:auto;display:block}
+.ax{stroke:var(--line);stroke-width:1}.gl{stroke:var(--line);stroke-dasharray:3 4}.tk{fill:var(--mut);font-size:10px}.nodata{color:var(--mut);padding:30px 0;text-align:center}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--mut);margin-bottom:2px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+details{margin-top:12px}summary{cursor:pointer;color:var(--mut);font-weight:600;margin-bottom:8px}
+.note{color:var(--mut);font-size:12px;margin-top:30px}
+</style></head><body><main>
+<h1>Self-test (local loopback)</h1>
+<div class="sub">2026-12-03 10:58:11 UTC · 2 candidate session(s) · 12s sampling window · Chromium 159.0.8154.6 · https://selftest.local (loopback)</div>
+<table><tr><th>Candidate</th><th>Verdict</th><th>Setup</th><th>RTT p95</th><th>Jitter p95</th><th>Video out</th><th>AI audio in</th><th>Audio loss p95</th></tr><tr><td><a href="#c0">loopback-audio+video</a></td><td><span class="pill pass">pass</span></td>
+      <td>55 ms</td><td>1 ms</td><td>4 ms</td>
+      <td>204.2 kbps</td><td>23.8 kbps</td><td>0%</td></tr><tr><td><a href="#c1">loopback-audio-only (expected to FAIL video)</a></td><td><span class="pill fail">fail</span></td>
+      <td>46 ms</td><td>3 ms</td><td>4 ms</td>
+      <td>–</td><td>23.9 kbps</td><td>0%</td></tr></table>
+<div class="sub" style="margin-top:8px">1 of 2 session(s) failed at least one check.</div>
+<section id="c0">
+    <h2>loopback-audio+video <span class="pill pass">pass</span></h2>
+    <div class="kpis">
+      <div><label>Setup time</label><b>55 ms</b></div>
+      <div><label>Network path</label><b>host/udp</b></div>
+      <div><label>RTT p50 / p95</label><b>1 / 1 ms</b></div>
+      <div><label>Jitter p95</label><b>4 ms</b></div>
+      <div><label>Candidate video</label><b>204.2 kbps · 19.8 fps · 640x360</b></div>
+      <div><label>Audio out / AI in</label><b>23.8 / 23.8 kbps</b></div>
+    </div>
+    <h3>Checks</h3><ul class="checks"><li class="pass"><b>Peer connection reaches &quot;connected&quot;</b><span class="pill pass">pass</span><div>Peer connection created -&gt; connected in 55 ms (page reached it 278 ms after the flow started).</div></li><li class="pass"><b>No failed / disconnected states</b><span class="pill pass">pass</span><div>Connection state never dropped.</div></li><li class="pass"><b>Candidate audio is being sent</b><span class="pill pass">pass</span><div>outbound audio bytes advanced in 100% of 12 intervals.</div></li><li class="pass"><b>Candidate video is being sent</b><span class="pill pass">pass</span><div>outbound video frames advanced in 100% of 12 intervals.</div></li><li class="pass"><b>AI interviewer audio is arriving</b><span class="pill pass">pass</span><div>inbound audio bytes advanced in 100% of 12 intervals.</div></li><li class="pass"><b>Inbound video is arriving</b><span class="pill pass">pass</span><div>inbound video frames advanced in 92% of 12 intervals.</div></li><li class="pass"><b>Packet loss (p95)</b><span class="pill pass">pass</span><div>p95 0% (inbound audio + far-end feedback on our outbound).</div></li><li class="pass"><b>Round-trip time (p95)</b><span class="pill pass">pass</span><div>p95 1 ms, median 1 ms.</div></li><li class="pass"><b>Jitter (p95)</b><span class="pill pass">pass</span><div>p95 4 ms.</div></li><li class="pass"><b>Outbound video frame rate (median)</b><span class="pill pass">pass</span><div>median 19.8 fps at 640x360.</div></li><li class="pass"><b>Audio concealment (mean)</b><span class="pill pass">pass</span><div>mean 0% of inbound samples were synthesised by the decoder.</div></li><li class="pass"><b>Video not throttled by CPU / bandwidth</b><span class="pill pass">pass</span><div>No quality limitation reported.</div></li><li class="pass"><b>Tracks stopped and connection closed after exit</b><span class="pill pass">pass</span><div>0 live track(s), 0 non-closed peer connection(s) after leaving the interview.</div></li></ul>
+    <h3>Time series</h3><div class="charts"><div class="chart"><h4>Round-trip time <small>ms</small></h4>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Round-trip time">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">1</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">12.2s</text>
+    <path d="M44.0,25.4 L81.9,25.4 L116.4,25.4 L150.8,25.4 L185.3,25.4 L219.8,25.4 L254.2,25.4 L292.1,25.4 L326.6,25.4 L361.1,25.4 L395.5,25.4 L430.0,25.4 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div><div class="chart"><h4>Jitter <small>ms</small></h4>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Jitter">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">4</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">12.2s</text>
+    <path d="M44.0,25.4 L81.9,25.4 L116.4,25.4 L150.8,25.4 L185.3,25.4 L219.8,25.4 L254.2,25.4 L292.1,25.4 L326.6,25.4 L361.1,25.4 L395.5,25.4 L430.0,25.4 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div><div class="chart"><h4>Packet loss <small>%</small></h4><div class="legend"><span><i style="background:#2f7cf6"></i>inbound audio</span><span><i style="background:#e8590c"></i>far-end feedback (our outbound)</span></div>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Packet loss">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">0.9</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">12.2s</text>
+    <path d="M44.0,128.0 L81.9,128.0 L116.4,128.0 L150.8,128.0 L185.3,128.0 L219.8,128.0 L254.2,128.0 L292.1,128.0 L326.6,128.0 L361.1,128.0 L395.5,128.0 L430.0,128.0 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/><path d="M81.9,128.0 L116.4,128.0 L150.8,128.0 L185.3,128.0 L219.8,128.0 L254.2,128.0 L292.1,128.0 L326.6,128.0 L361.1,128.0 L395.5,128.0 L430.0,128.0 " fill="none" stroke="#e8590c" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div><div class="chart"><h4>Audio bitrate <small>kbps</small></h4><div class="legend"><span><i style="background:#2f7cf6"></i>candidate → server</span><span><i style="background:#e8590c"></i>AI → candidate</span></div>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Audio bitrate">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">25.6</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">12.2s</text>
+    <path d="M44.0,52.6 L81.9,37.4 L116.4,32.6 L150.8,31.8 L185.3,25.8 L219.8,25.4 L254.2,31.4 L292.1,33.0 L326.6,30.6 L361.1,28.6 L395.5,31.4 L430.0,31.0 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/><path d="M44.0,52.6 L81.9,37.4 L116.4,32.6 L150.8,31.8 L185.3,25.8 L219.8,25.4 L254.2,31.4 L292.1,33.0 L326.6,30.6 L361.1,28.6 L395.5,31.4 L430.0,31.0 " fill="none" stroke="#e8590c" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div><div class="chart"><h4>Video bitrate <small>kbps</small></h4><div class="legend"><span><i style="background:#2f7cf6"></i>candidate → server</span><span><i style="background:#e8590c"></i>server → candidate</span></div>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Video bitrate">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">261</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">12.2s</text>
+    <path d="M44.0,25.4 L81.9,50.5 L116.4,50.7 L150.8,47.9 L185.3,50.6 L219.8,48.4 L254.2,49.3 L292.1,49.4 L326.6,48.3 L361.1,46.0 L395.5,52.7 L430.0,52.1 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/><path d="M81.9,50.6 L116.4,50.8 L150.8,47.8 L185.3,50.6 L219.8,48.4 L254.2,49.4 L292.1,49.3 L326.6,48.3 L361.1,46.0 L395.5,52.7 L430.0,52.1 " fill="none" stroke="#e8590c" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div><div class="chart"><h4>Outbound video frame rate <small>fps</small></h4>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Outbound video frame rate">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">20.7</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">12.2s</text>
+    <path d="M44.0,30.8 L81.9,25.9 L116.4,30.8 L150.8,25.9 L185.3,31.3 L219.8,26.9 L254.2,29.9 L292.1,29.9 L326.6,30.8 L361.1,25.4 L395.5,30.8 L430.0,25.9 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div><div class="chart"><h4>Audio concealment <small>% samples</small></h4>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Audio concealment">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">0.9</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">12.2s</text>
+    <path d="M44.0,128.0 L81.9,128.0 L116.4,128.0 L150.8,128.0 L185.3,128.0 L219.8,128.0 L254.2,128.0 L292.1,128.0 L326.6,128.0 L361.1,128.0 L395.5,128.0 L430.0,128.0 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div><div class="chart"><h4>Jitter buffer delay <small>ms</small></h4>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Jitter buffer delay">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">213</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">12.2s</text>
+    <path d="M44.0,25.4 L81.9,70.5 L116.4,99.9 L150.8,109.2 L185.3,113.7 L219.8,114.4 L254.2,113.0 L292.1,114.0 L326.6,110.5 L361.1,109.1 L395.5,108.7 L430.0,109.1 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div></div>
+    <details><summary>Connection &amp; media event timeline (17)</summary>
+      <table><tr><th>t</th><th>event</th><th>detail</th></tr><tr><td>0.00s</td><td>gum.request</td><td>true · true</td></tr><tr><td>0.17s</td><td>gum.ok</td><td>audio,video</td></tr><tr><td>0.17s</td><td>pc.created</td><td>0</td></tr><tr><td>0.17s</td><td>pc.created</td><td>1</td></tr><tr><td>0.17s</td><td>dc.created</td><td>_reliable</td></tr><tr><td>0.22s</td><td>pc.iceState</td><td>1 · checking</td></tr><tr><td>0.22s</td><td>pc.iceState</td><td>0 · checking</td></tr><tr><td>0.22s</td><td>pc.connectionState</td><td>1 · connecting</td></tr><tr><td>0.22s</td><td>pc.connectionState</td><td>0 · connecting</td></tr><tr><td>0.22s</td><td>pc.iceState</td><td>1 · connected</td></tr><tr><td>0.22s</td><td>pc.iceState</td><td>0 · connected</td></tr><tr><td>0.22s</td><td>pc.connectionState</td><td>1 · connected</td></tr><tr><td>0.22s</td><td>pc.connectionState</td><td>0 · connected</td></tr><tr><td>0.22s</td><td>dc.open</td><td>_reliable</td></tr><tr><td>12.52s</td><td>track.stop</td><td>audio</td></tr><tr><td>12.52s</td><td>track.stop</td><td>video</td></tr><tr><td>12.52s</td><td>dc.close</td><td>_reliable</td></tr></table></details>
+    <details><summary>Captured tracks</summary>
+      <table><tr><th>kind</th><th>readyState</th><th>enabled</th><th>muted</th><th>settings</th></tr><tr><td>audio</td><td>ended</td><td>true</td><td>false</td><td>{&quot;sampleRate&quot;:48000,&quot;channelCount&quot;:1,&quot;echoCancellation&quot;:true,&quot;noiseSuppression&quot;:true,&quot;autoGainControl&quot;:true}</td></tr><tr><td>video</td><td>ended</td><td>true</td><td>false</td><td>{}</td></tr></table></details>
+    <details><summary>MediaRecorder activity</summary>
+      <table><tr><th>mime</th><th>state</th><th>chunks</th><th>bytes</th></tr><tr><td colspan="4">No MediaRecorder created (recording is probably server-side).</td></tr></table></details>
+  </section><section id="c1">
+    <h2>loopback-audio-only (expected to FAIL video) <span class="pill fail">fail</span></h2>
+    <div class="kpis">
+      <div><label>Setup time</label><b>46 ms</b></div>
+      <div><label>Network path</label><b>host/udp</b></div>
+      <div><label>RTT p50 / p95</label><b>1 / 3 ms</b></div>
+      <div><label>Jitter p95</label><b>4 ms</b></div>
+      <div><label>Candidate video</label><b>– · – fps · –</b></div>
+      <div><label>Audio out / AI in</label><b>23.9 / 23.9 kbps</b></div>
+    </div>
+    <h3>Checks</h3><ul class="checks"><li class="pass"><b>Peer connection reaches &quot;connected&quot;</b><span class="pill pass">pass</span><div>Peer connection created -&gt; connected in 46 ms (page reached it 267 ms after the flow started).</div></li><li class="pass"><b>No failed / disconnected states</b><span class="pill pass">pass</span><div>Connection state never dropped.</div></li><li class="pass"><b>Candidate audio is being sent</b><span class="pill pass">pass</span><div>outbound audio bytes advanced in 100% of 8 intervals.</div></li><li class="fail"><b>Candidate video is being sent</b><span class="pill fail">fail</span><div>outbound video frames never advanced during the window. Camera preview can look fine while nothing is published.</div></li><li class="pass"><b>AI interviewer audio is arriving</b><span class="pill pass">pass</span><div>inbound audio bytes advanced in 100% of 8 intervals.</div></li><li class="skip"><b>Inbound video is arriving</b><span class="pill skip">skip</span><div>inbound video frames never advanced during the window. Not expected for this product.</div></li><li class="pass"><b>Packet loss (p95)</b><span class="pill pass">pass</span><div>p95 0% (inbound audio + far-end feedback on our outbound).</div></li><li class="pass"><b>Round-trip time (p95)</b><span class="pill pass">pass</span><div>p95 3 ms, median 1 ms.</div></li><li class="pass"><b>Jitter (p95)</b><span class="pill pass">pass</span><div>p95 4 ms.</div></li><li class="skip"><b>Outbound video frame rate (median)</b><span class="pill skip">skip</span><div>median n/a fps at n/a.</div></li><li class="pass"><b>Audio concealment (mean)</b><span class="pill pass">pass</span><div>mean 0% of inbound samples were synthesised by the decoder.</div></li><li class="pass"><b>Video not throttled by CPU / bandwidth</b><span class="pill pass">pass</span><div>No quality limitation reported.</div></li><li class="pass"><b>Tracks stopped and connection closed after exit</b><span class="pill pass">pass</span><div>0 live track(s), 0 non-closed peer connection(s) after leaving the interview.</div></li></ul>
+    <h3>Time series</h3><div class="charts"><div class="chart"><h4>Round-trip time <small>ms</small></h4>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Round-trip time">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">3</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">8.1s</text>
+    <path d="M44.0,93.8 L98.4,93.8 L158.2,93.8 L212.5,93.8 L266.9,59.6 L321.3,59.6 L375.6,59.6 L430.0,25.4 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div><div class="chart"><h4>Jitter <small>ms</small></h4>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Jitter">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">4</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">8.1s</text>
+    <path d="M44.0,25.4 L98.4,25.4 L158.2,25.4 L212.5,25.4 L266.9,51.0 L321.3,25.4 L375.6,25.4 L430.0,25.4 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div><div class="chart"><h4>Packet loss <small>%</small></h4><div class="legend"><span><i style="background:#2f7cf6"></i>inbound audio</span><span><i style="background:#e8590c"></i>far-end feedback (our outbound)</span></div>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Packet loss">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">0.9</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">8.1s</text>
+    <path d="M44.0,128.0 L98.4,128.0 L158.2,128.0 L212.5,128.0 L266.9,128.0 L321.3,128.0 L375.6,128.0 L430.0,128.0 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/><path d="M321.3,128.0 " fill="none" stroke="#e8590c" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div><div class="chart"><h4>Audio bitrate <small>kbps</small></h4><div class="legend"><span><i style="background:#2f7cf6"></i>candidate → server</span><span><i style="background:#e8590c"></i>AI → candidate</span></div>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Audio bitrate">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">25.8</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">8.1s</text>
+    <path d="M44.0,51.6 L98.4,44.1 L158.2,29.4 L212.5,29.4 L266.9,29.0 L321.3,28.2 L375.6,25.4 L430.0,27.0 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/><path d="M44.0,51.6 L98.4,44.1 L158.2,29.4 L212.5,29.4 L266.9,29.0 L321.3,28.2 L375.6,25.4 L430.0,27.0 " fill="none" stroke="#e8590c" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div><div class="chart"><h4>Video bitrate</h4><div class="nodata">no data in this run</div></div><div class="chart"><h4>Outbound video frame rate</h4><div class="nodata">no data in this run</div></div><div class="chart"><h4>Audio concealment <small>% samples</small></h4>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Audio concealment">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">0.9</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">8.1s</text>
+    <path d="M44.0,128.0 L98.4,128.0 L158.2,128.0 L212.5,128.0 L266.9,128.0 L321.3,128.0 L375.6,128.0 L430.0,128.0 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div><div class="chart"><h4>Jitter buffer delay <small>ms</small></h4>
+  <svg viewBox="0 0 440 150" role="img" aria-label="Jitter buffer delay">
+    <line x1="44" y1="128" x2="430" y2="128" class="ax"/>
+    <line x1="44" y1="25.39130434782608" x2="430" y2="25.39130434782608" class="gl"/>
+    <text x="38" y="132" class="tk" text-anchor="end">0</text>
+    <text x="38" y="29.39130434782608" class="tk" text-anchor="end">237</text>
+    <text x="44" y="144" class="tk">1s</text>
+    <text x="430" y="144" class="tk" text-anchor="end">8.1s</text>
+    <path d="M44.0,25.4 L98.4,56.2 L158.2,76.5 L212.5,96.4 L266.9,110.4 L321.3,111.9 L375.6,112.1 L430.0,111.7 " fill="none" stroke="#2f7cf6" stroke-width="2" stroke-linejoin="round"/>
+  </svg></div></div>
+    <details><summary>Connection &amp; media event timeline (16)</summary>
+      <table><tr><th>t</th><th>event</th><th>detail</th></tr><tr><td>0.00s</td><td>gum.request</td><td>true · false</td></tr><tr><td>0.12s</td><td>gum.ok</td><td>audio</td></tr><tr><td>0.13s</td><td>pc.created</td><td>0</td></tr><tr><td>0.13s</td><td>pc.created</td><td>1</td></tr><tr><td>0.13s</td><td>dc.created</td><td>_reliable</td></tr><tr><td>0.17s</td><td>pc.iceState</td><td>1 · checking</td></tr><tr><td>0.17s</td><td>pc.connectionState</td><td>1 · connecting</td></tr><tr><td>0.17s</td><td>pc.iceState</td><td>0 · checking</td></tr><tr><td>0.17s</td><td>pc.connectionState</td><td>0 · connecting</td></tr><tr><td>0.17s</td><td>pc.iceState</td><td>1 · connected</td></tr><tr><td>0.17s</td><td>pc.iceState</td><td>0 · connected</td></tr><tr><td>0.17s</td><td>pc.connectionState</td><td>1 · connected</td></tr><tr><td>0.17s</td><td>pc.connectionState</td><td>0 · connected</td></tr><tr><td>0.17s</td><td>dc.open</td><td>_reliable</td></tr><tr><td>8.42s</td><td>track.stop</td><td>audio</td></tr><tr><td>8.43s</td><td>dc.close</td><td>_reliable</td></tr></table></details>
+    <details><summary>Captured tracks</summary>
+      <table><tr><th>kind</th><th>readyState</th><th>enabled</th><th>muted</th><th>settings</th></tr><tr><td>audio</td><td>ended</td><td>true</td><td>false</td><td>{&quot;sampleRate&quot;:48000,&quot;channelCount&quot;:1,&quot;echoCancellation&quot;:true,&quot;noiseSuppression&quot;:true,&quot;autoGainControl&quot;:true}</td></tr></table></details>
+    <details><summary>MediaRecorder activity</summary>
+      <table><tr><th>mime</th><th>state</th><th>chunks</th><th>bytes</th></tr><tr><td colspan="4">No MediaRecorder created (recording is probably server-side).</td></tr></table></details>
+  </section>
+<p class="note">Thresholds are starting points, not product SLAs. Values are derived from RTCPeerConnection.getStats() counter deltas sampled in the candidate's browser; they describe this session's network path and device, not every user's experience. No audio, video, DataChannel payloads, IP addresses or device ids are stored in this report.</p>
+</main></body></html>

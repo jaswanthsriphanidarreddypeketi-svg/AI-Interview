@@ -1,0 +1,1068 @@
+[
+  {
+    "candidate": "loopback-audio+video",
+    "analysis": {
+      "verdict": "pass",
+      "checks": [
+        {
+          "id": "connect",
+          "title": "Peer connection reaches \"connected\"",
+          "status": "pass",
+          "detail": "Peer connection created -> connected in 55 ms (page reached it 278 ms after the flow started)."
+        },
+        {
+          "id": "stable",
+          "title": "No failed / disconnected states",
+          "status": "pass",
+          "detail": "Connection state never dropped."
+        },
+        {
+          "id": "audioOut",
+          "title": "Candidate audio is being sent",
+          "status": "pass",
+          "detail": "outbound audio bytes advanced in 100% of 12 intervals."
+        },
+        {
+          "id": "videoOut",
+          "title": "Candidate video is being sent",
+          "status": "pass",
+          "detail": "outbound video frames advanced in 100% of 12 intervals."
+        },
+        {
+          "id": "aiAudio",
+          "title": "AI interviewer audio is arriving",
+          "status": "pass",
+          "detail": "inbound audio bytes advanced in 100% of 12 intervals."
+        },
+        {
+          "id": "videoIn",
+          "title": "Inbound video is arriving",
+          "status": "pass",
+          "detail": "inbound video frames advanced in 92% of 12 intervals."
+        },
+        {
+          "id": "loss",
+          "title": "Packet loss (p95)",
+          "status": "pass",
+          "detail": "p95 0% (inbound audio + far-end feedback on our outbound)."
+        },
+        {
+          "id": "rtt",
+          "title": "Round-trip time (p95)",
+          "status": "pass",
+          "detail": "p95 1 ms, median 1 ms."
+        },
+        {
+          "id": "jitter",
+          "title": "Jitter (p95)",
+          "status": "pass",
+          "detail": "p95 4 ms."
+        },
+        {
+          "id": "fps",
+          "title": "Outbound video frame rate (median)",
+          "status": "pass",
+          "detail": "median 19.8 fps at 640x360."
+        },
+        {
+          "id": "conceal",
+          "title": "Audio concealment (mean)",
+          "status": "pass",
+          "detail": "mean 0% of inbound samples were synthesised by the decoder."
+        },
+        {
+          "id": "limit",
+          "title": "Video not throttled by CPU / bandwidth",
+          "status": "pass",
+          "detail": "No quality limitation reported."
+        },
+        {
+          "id": "cleanup",
+          "title": "Tracks stopped and connection closed after exit",
+          "status": "pass",
+          "detail": "0 live track(s), 0 non-closed peer connection(s) after leaving the interview."
+        }
+      ],
+      "summary": {
+        "windowSec": 12.2,
+        "intervals": 12,
+        "connectionType": "host/udp",
+        "outAudioKbps": {
+          "mean": 23.8,
+          "p50": 24.1,
+          "p95": 25.6,
+          "max": 25.6
+        },
+        "outVideoKbps": {
+          "mean": 204.2,
+          "p50": 199.8,
+          "p95": 260.7,
+          "max": 260.7
+        },
+        "outFps": {
+          "mean": 20,
+          "p50": 19.8,
+          "p95": 20.7,
+          "max": 20.7
+        },
+        "inAudioKbps": {
+          "mean": 23.8,
+          "p50": 24.1,
+          "p95": 25.6,
+          "max": 25.6
+        },
+        "inVideoKbps": {
+          "mean": 199.1,
+          "p50": 199.8,
+          "p95": 208.3,
+          "max": 208.3
+        },
+        "rttMs": {
+          "mean": 1,
+          "p50": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "jitterMs": {
+          "mean": 4,
+          "p50": 4,
+          "p95": 4,
+          "max": 4
+        },
+        "jitterBufferMs": {
+          "mean": 58.4,
+          "p50": 39,
+          "p95": 212.6,
+          "max": 212.6
+        },
+        "inLossPct": {
+          "mean": 0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "remoteLossPct": {
+          "mean": 0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "concealedPct": {
+          "mean": 0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "setupMs": 55,
+        "activeRatio": {
+          "outA": 1,
+          "outV": 1,
+          "inA": 1,
+          "inV": 0.92
+        },
+        "lastResolution": "640x360"
+      },
+      "series": [
+        {
+          "t": 1,
+          "outAudioKbps": 18.8,
+          "outVideoKbps": 260.7,
+          "outFps": 19.6,
+          "outRes": "640x360",
+          "outLimit": "none",
+          "inAudioKbps": 18.8,
+          "inVideoKbps": null,
+          "inFps": null,
+          "inLossPct": 0,
+          "remoteLossPct": null,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 212.6,
+          "rttMs": 1,
+          "availKbps": 2175,
+          "flow": {
+            "outA": 2401,
+            "outV": 20,
+            "inA": 2401,
+            "inV": 0
+          }
+        },
+        {
+          "t": 2.1,
+          "outAudioKbps": 22.6,
+          "outVideoKbps": 196.8,
+          "outFps": 20.6,
+          "outRes": "640x360",
+          "outLimit": "none",
+          "inAudioKbps": 22.6,
+          "inVideoKbps": 196.7,
+          "inFps": 20.6,
+          "inLossPct": 0,
+          "remoteLossPct": 0,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 119.1,
+          "rttMs": 1,
+          "availKbps": 2175,
+          "flow": {
+            "outA": 2879,
+            "outV": 21,
+            "inA": 2879,
+            "inV": 21
+          }
+        },
+        {
+          "t": 3.1,
+          "outAudioKbps": 23.8,
+          "outVideoKbps": 196.3,
+          "outFps": 19.6,
+          "outRes": "640x360",
+          "outLimit": "none",
+          "inAudioKbps": 23.8,
+          "inVideoKbps": 196.2,
+          "inFps": 19.6,
+          "inLossPct": 0,
+          "remoteLossPct": 0,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 58.3,
+          "rttMs": 1,
+          "availKbps": 2175,
+          "flow": {
+            "outA": 3035,
+            "outV": 20,
+            "inA": 3035,
+            "inV": 20
+          }
+        },
+        {
+          "t": 4.1,
+          "outAudioKbps": 24,
+          "outVideoKbps": 203.6,
+          "outFps": 20.6,
+          "outRes": "640x360",
+          "outLimit": "none",
+          "inAudioKbps": 24,
+          "inVideoKbps": 203.8,
+          "inFps": 20.6,
+          "inLossPct": 0,
+          "remoteLossPct": 0,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 39,
+          "rttMs": 1,
+          "availKbps": 2175,
+          "flow": {
+            "outA": 3053,
+            "outV": 21,
+            "inA": 3053,
+            "inV": 21
+          }
+        },
+        {
+          "t": 5.1,
+          "outAudioKbps": 25.5,
+          "outVideoKbps": 196.7,
+          "outFps": 19.5,
+          "outRes": "640x360",
+          "outLimit": "none",
+          "inAudioKbps": 25.5,
+          "inVideoKbps": 196.7,
+          "inFps": 19.5,
+          "inLossPct": 0,
+          "remoteLossPct": 0,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 29.6,
+          "rttMs": 1,
+          "availKbps": 2175,
+          "flow": {
+            "outA": 3265,
+            "outV": 20,
+            "inA": 3265,
+            "inV": 20
+          }
+        },
+        {
+          "t": 6.1,
+          "outAudioKbps": 25.6,
+          "outVideoKbps": 202.2,
+          "outFps": 20.4,
+          "outRes": "640x360",
+          "outLimit": "none",
+          "inAudioKbps": 25.6,
+          "inVideoKbps": 202.2,
+          "inFps": 20.4,
+          "inLossPct": 0,
+          "remoteLossPct": 0,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 28.1,
+          "rttMs": 1,
+          "availKbps": 2175,
+          "flow": {
+            "outA": 3293,
+            "outV": 21,
+            "inA": 3293,
+            "inV": 21
+          }
+        },
+        {
+          "t": 7.1,
+          "outAudioKbps": 24.1,
+          "outVideoKbps": 199.9,
+          "outFps": 19.8,
+          "outRes": "640x360",
+          "outLimit": "none",
+          "inAudioKbps": 24.1,
+          "inVideoKbps": 199.8,
+          "inFps": 19.8,
+          "inLossPct": 0,
+          "remoteLossPct": 0,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 31,
+          "rttMs": 1,
+          "availKbps": 2175,
+          "flow": {
+            "outA": 3048,
+            "outV": 20,
+            "inA": 3048,
+            "inV": 20
+          }
+        },
+        {
+          "t": 8.2,
+          "outAudioKbps": 23.7,
+          "outVideoKbps": 199.8,
+          "outFps": 19.8,
+          "outRes": "640x360",
+          "outLimit": "none",
+          "inAudioKbps": 23.7,
+          "inVideoKbps": 199.9,
+          "inFps": 19.8,
+          "inLossPct": 0,
+          "remoteLossPct": 0,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 29,
+          "rttMs": 1,
+          "availKbps": 2175,
+          "flow": {
+            "outA": 2993,
+            "outV": 20,
+            "inA": 2993,
+            "inV": 20
+          }
+        },
+        {
+          "t": 9.2,
+          "outAudioKbps": 24.3,
+          "outVideoKbps": 202.4,
+          "outFps": 19.6,
+          "outRes": "640x360",
+          "outLimit": "none",
+          "inAudioKbps": 24.3,
+          "inVideoKbps": 202.4,
+          "inFps": 19.6,
+          "inLossPct": 0,
+          "remoteLossPct": 0,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 36.2,
+          "rttMs": 1,
+          "availKbps": 2175,
+          "flow": {
+            "outA": 3091,
+            "outV": 20,
+            "inA": 3091,
+            "inV": 20
+          }
+        },
+        {
+          "t": 10.2,
+          "outAudioKbps": 24.8,
+          "outVideoKbps": 208.3,
+          "outFps": 20.7,
+          "outRes": "640x360",
+          "outLimit": "none",
+          "inAudioKbps": 24.8,
+          "inVideoKbps": 208.3,
+          "inFps": 20.7,
+          "inLossPct": 0,
+          "remoteLossPct": 0,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 39.2,
+          "rttMs": 1,
+          "availKbps": 2175,
+          "flow": {
+            "outA": 3150,
+            "outV": 21,
+            "inA": 3150,
+            "inV": 21
+          }
+        },
+        {
+          "t": 11.2,
+          "outAudioKbps": 24.1,
+          "outVideoKbps": 191.2,
+          "outFps": 19.6,
+          "outRes": "640x360",
+          "outLimit": "none",
+          "inAudioKbps": 24.1,
+          "inVideoKbps": 191.2,
+          "inFps": 19.6,
+          "inLossPct": 0,
+          "remoteLossPct": 0,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 40,
+          "rttMs": 1,
+          "availKbps": 2175,
+          "flow": {
+            "outA": 3085,
+            "outV": 20,
+            "inA": 3085,
+            "inV": 20
+          }
+        },
+        {
+          "t": 12.2,
+          "outAudioKbps": 24.2,
+          "outVideoKbps": 192.8,
+          "outFps": 20.6,
+          "outRes": "640x360",
+          "outLimit": "none",
+          "inAudioKbps": 24.2,
+          "inVideoKbps": 192.9,
+          "inFps": 19.6,
+          "inLossPct": 0,
+          "remoteLossPct": 0,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 39.2,
+          "rttMs": 1,
+          "availKbps": 2175,
+          "flow": {
+            "outA": 3084,
+            "outV": 21,
+            "inA": 3084,
+            "inV": 20
+          }
+        }
+      ]
+    },
+    "final": {
+      "events": [
+        {
+          "t": 2,
+          "type": "gum.request",
+          "audio": true,
+          "video": true
+        },
+        {
+          "t": 165,
+          "type": "gum.ok",
+          "kinds": [
+            "audio",
+            "video"
+          ]
+        },
+        {
+          "t": 168,
+          "type": "pc.created",
+          "pc": 0
+        },
+        {
+          "t": 169,
+          "type": "pc.created",
+          "pc": 1
+        },
+        {
+          "t": 169,
+          "type": "dc.created",
+          "label": "_reliable"
+        },
+        {
+          "t": 217,
+          "type": "pc.iceState",
+          "pc": 1,
+          "state": "checking"
+        },
+        {
+          "t": 219,
+          "type": "pc.iceState",
+          "pc": 0,
+          "state": "checking"
+        },
+        {
+          "t": 220,
+          "type": "pc.connectionState",
+          "pc": 1,
+          "state": "connecting"
+        },
+        {
+          "t": 220,
+          "type": "pc.connectionState",
+          "pc": 0,
+          "state": "connecting"
+        },
+        {
+          "t": 220,
+          "type": "pc.iceState",
+          "pc": 1,
+          "state": "connected"
+        },
+        {
+          "t": 221,
+          "type": "pc.iceState",
+          "pc": 0,
+          "state": "connected"
+        },
+        {
+          "t": 222,
+          "type": "pc.connectionState",
+          "pc": 1,
+          "state": "connected"
+        },
+        {
+          "t": 223,
+          "type": "pc.connectionState",
+          "pc": 0,
+          "state": "connected"
+        },
+        {
+          "t": 224,
+          "type": "dc.open",
+          "label": "_reliable"
+        },
+        {
+          "t": 12516,
+          "type": "track.stop",
+          "kind": "audio"
+        },
+        {
+          "t": 12517,
+          "type": "track.stop",
+          "kind": "video"
+        },
+        {
+          "t": 12522,
+          "type": "dc.close",
+          "label": "_reliable"
+        }
+      ],
+      "tracks": [
+        {
+          "kind": "audio",
+          "readyState": "ended",
+          "enabled": true,
+          "muted": false,
+          "createdAt": 165,
+          "stoppedAt": 12516,
+          "endedAt": null,
+          "settings": {
+            "sampleRate": 48000,
+            "channelCount": 1,
+            "echoCancellation": true,
+            "noiseSuppression": true,
+            "autoGainControl": true
+          }
+        },
+        {
+          "kind": "video",
+          "readyState": "ended",
+          "enabled": true,
+          "muted": false,
+          "createdAt": 165,
+          "stoppedAt": 12517,
+          "endedAt": null,
+          "settings": {}
+        }
+      ],
+      "recorders": [],
+      "pcStates": [
+        "closed",
+        "closed"
+      ]
+    }
+  },
+  {
+    "candidate": "loopback-audio-only (expected to FAIL video)",
+    "analysis": {
+      "verdict": "fail",
+      "checks": [
+        {
+          "id": "connect",
+          "title": "Peer connection reaches \"connected\"",
+          "status": "pass",
+          "detail": "Peer connection created -> connected in 46 ms (page reached it 267 ms after the flow started)."
+        },
+        {
+          "id": "stable",
+          "title": "No failed / disconnected states",
+          "status": "pass",
+          "detail": "Connection state never dropped."
+        },
+        {
+          "id": "audioOut",
+          "title": "Candidate audio is being sent",
+          "status": "pass",
+          "detail": "outbound audio bytes advanced in 100% of 8 intervals."
+        },
+        {
+          "id": "videoOut",
+          "title": "Candidate video is being sent",
+          "status": "fail",
+          "detail": "outbound video frames never advanced during the window. Camera preview can look fine while nothing is published."
+        },
+        {
+          "id": "aiAudio",
+          "title": "AI interviewer audio is arriving",
+          "status": "pass",
+          "detail": "inbound audio bytes advanced in 100% of 8 intervals."
+        },
+        {
+          "id": "videoIn",
+          "title": "Inbound video is arriving",
+          "status": "skip",
+          "detail": "inbound video frames never advanced during the window. Not expected for this product."
+        },
+        {
+          "id": "loss",
+          "title": "Packet loss (p95)",
+          "status": "pass",
+          "detail": "p95 0% (inbound audio + far-end feedback on our outbound)."
+        },
+        {
+          "id": "rtt",
+          "title": "Round-trip time (p95)",
+          "status": "pass",
+          "detail": "p95 3 ms, median 1 ms."
+        },
+        {
+          "id": "jitter",
+          "title": "Jitter (p95)",
+          "status": "pass",
+          "detail": "p95 4 ms."
+        },
+        {
+          "id": "fps",
+          "title": "Outbound video frame rate (median)",
+          "status": "skip",
+          "detail": "median n/a fps at n/a."
+        },
+        {
+          "id": "conceal",
+          "title": "Audio concealment (mean)",
+          "status": "pass",
+          "detail": "mean 0% of inbound samples were synthesised by the decoder."
+        },
+        {
+          "id": "limit",
+          "title": "Video not throttled by CPU / bandwidth",
+          "status": "pass",
+          "detail": "No quality limitation reported."
+        },
+        {
+          "id": "cleanup",
+          "title": "Tracks stopped and connection closed after exit",
+          "status": "pass",
+          "detail": "0 live track(s), 0 non-closed peer connection(s) after leaving the interview."
+        }
+      ],
+      "summary": {
+        "windowSec": 8.1,
+        "intervals": 8,
+        "connectionType": "host/udp",
+        "outAudioKbps": {
+          "mean": 23.9,
+          "p50": 24.8,
+          "p95": 25.8,
+          "max": 25.8
+        },
+        "outVideoKbps": {
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "outFps": {
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "inAudioKbps": {
+          "mean": 23.9,
+          "p50": 24.8,
+          "p95": 25.8,
+          "max": 25.8
+        },
+        "inVideoKbps": {
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "max": null
+        },
+        "rttMs": {
+          "mean": 1.6,
+          "p50": 1,
+          "p95": 3,
+          "max": 3
+        },
+        "jitterMs": {
+          "mean": 3.9,
+          "p50": 4,
+          "p95": 4,
+          "max": 4
+        },
+        "jitterBufferMs": {
+          "mean": 93.3,
+          "p50": 40.6,
+          "p95": 237,
+          "max": 237
+        },
+        "inLossPct": {
+          "mean": 0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "remoteLossPct": {
+          "mean": 0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "concealedPct": {
+          "mean": 0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "setupMs": 46,
+        "activeRatio": {
+          "outA": 1,
+          "outV": 0,
+          "inA": 1,
+          "inV": 0
+        },
+        "lastResolution": null
+      },
+      "series": [
+        {
+          "t": 1,
+          "outAudioKbps": 19.2,
+          "outVideoKbps": null,
+          "outFps": null,
+          "outRes": null,
+          "outLimit": null,
+          "inAudioKbps": 19.2,
+          "inVideoKbps": null,
+          "inFps": null,
+          "inLossPct": 0,
+          "remoteLossPct": null,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 237,
+          "rttMs": 1,
+          "availKbps": 303,
+          "flow": {
+            "outA": 2453,
+            "outV": 0,
+            "inA": 2453,
+            "inV": 0
+          }
+        },
+        {
+          "t": 2,
+          "outAudioKbps": 21.1,
+          "outVideoKbps": null,
+          "outFps": null,
+          "outRes": null,
+          "outLimit": null,
+          "inAudioKbps": 21.1,
+          "inVideoKbps": null,
+          "inFps": null,
+          "inLossPct": 0,
+          "remoteLossPct": null,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 165.8,
+          "rttMs": 1,
+          "availKbps": 303,
+          "flow": {
+            "outA": 2656,
+            "outV": 0,
+            "inA": 2656,
+            "inV": 0
+          }
+        },
+        {
+          "t": 3.1,
+          "outAudioKbps": 24.8,
+          "outVideoKbps": null,
+          "outFps": null,
+          "outRes": null,
+          "outLimit": null,
+          "inAudioKbps": 24.8,
+          "inVideoKbps": null,
+          "inFps": null,
+          "inLossPct": 0,
+          "remoteLossPct": null,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 118.9,
+          "rttMs": 1,
+          "availKbps": 303,
+          "flow": {
+            "outA": 3178,
+            "outV": 0,
+            "inA": 3178,
+            "inV": 0
+          }
+        },
+        {
+          "t": 4.1,
+          "outAudioKbps": 24.8,
+          "outVideoKbps": null,
+          "outFps": null,
+          "outRes": null,
+          "outLimit": null,
+          "inAudioKbps": 24.8,
+          "inVideoKbps": null,
+          "inFps": null,
+          "inLossPct": 0,
+          "remoteLossPct": null,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 73,
+          "rttMs": 1,
+          "availKbps": 303,
+          "flow": {
+            "outA": 3125,
+            "outV": 0,
+            "inA": 3125,
+            "inV": 0
+          }
+        },
+        {
+          "t": 5.1,
+          "outAudioKbps": 24.9,
+          "outVideoKbps": null,
+          "outFps": null,
+          "outRes": null,
+          "outLimit": null,
+          "inAudioKbps": 24.9,
+          "inVideoKbps": null,
+          "inFps": null,
+          "inLossPct": 0,
+          "remoteLossPct": null,
+          "jitterMs": 3,
+          "concealedPct": 0,
+          "jitterBufferMs": 40.6,
+          "rttMs": 2,
+          "availKbps": 303,
+          "flow": {
+            "outA": 3135,
+            "outV": 0,
+            "inA": 3135,
+            "inV": 0
+          }
+        },
+        {
+          "t": 6.1,
+          "outAudioKbps": 25.1,
+          "outVideoKbps": null,
+          "outFps": null,
+          "outRes": null,
+          "outLimit": null,
+          "inAudioKbps": 25.1,
+          "inVideoKbps": null,
+          "inFps": null,
+          "inLossPct": 0,
+          "remoteLossPct": 0,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 37.1,
+          "rttMs": 2,
+          "availKbps": 95,
+          "flow": {
+            "outA": 3212,
+            "outV": 0,
+            "inA": 3212,
+            "inV": 0
+          }
+        },
+        {
+          "t": 7.1,
+          "outAudioKbps": 25.8,
+          "outVideoKbps": null,
+          "outFps": null,
+          "outRes": null,
+          "outLimit": null,
+          "inAudioKbps": 25.8,
+          "inVideoKbps": null,
+          "inFps": null,
+          "inLossPct": 0,
+          "remoteLossPct": null,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 36.7,
+          "rttMs": 2,
+          "availKbps": 95,
+          "flow": {
+            "outA": 3307,
+            "outV": 0,
+            "inA": 3307,
+            "inV": 0
+          }
+        },
+        {
+          "t": 8.1,
+          "outAudioKbps": 25.4,
+          "outVideoKbps": null,
+          "outFps": null,
+          "outRes": null,
+          "outLimit": null,
+          "inAudioKbps": 25.4,
+          "inVideoKbps": null,
+          "inFps": null,
+          "inLossPct": 0,
+          "remoteLossPct": null,
+          "jitterMs": 4,
+          "concealedPct": 0,
+          "jitterBufferMs": 37.6,
+          "rttMs": 3,
+          "availKbps": 95,
+          "flow": {
+            "outA": 3218,
+            "outV": 0,
+            "inA": 3218,
+            "inV": 0
+          }
+        }
+      ]
+    },
+    "final": {
+      "events": [
+        {
+          "t": 2,
+          "type": "gum.request",
+          "audio": true,
+          "video": false
+        },
+        {
+          "t": 123,
+          "type": "gum.ok",
+          "kinds": [
+            "audio"
+          ]
+        },
+        {
+          "t": 129,
+          "type": "pc.created",
+          "pc": 0
+        },
+        {
+          "t": 131,
+          "type": "pc.created",
+          "pc": 1
+        },
+        {
+          "t": 132,
+          "type": "dc.created",
+          "label": "_reliable"
+        },
+        {
+          "t": 168,
+          "type": "pc.iceState",
+          "pc": 1,
+          "state": "checking"
+        },
+        {
+          "t": 169,
+          "type": "pc.connectionState",
+          "pc": 1,
+          "state": "connecting"
+        },
+        {
+          "t": 169,
+          "type": "pc.iceState",
+          "pc": 0,
+          "state": "checking"
+        },
+        {
+          "t": 169,
+          "type": "pc.connectionState",
+          "pc": 0,
+          "state": "connecting"
+        },
+        {
+          "t": 171,
+          "type": "pc.iceState",
+          "pc": 1,
+          "state": "connected"
+        },
+        {
+          "t": 171,
+          "type": "pc.iceState",
+          "pc": 0,
+          "state": "connected"
+        },
+        {
+          "t": 172,
+          "type": "pc.connectionState",
+          "pc": 1,
+          "state": "connected"
+        },
+        {
+          "t": 175,
+          "type": "pc.connectionState",
+          "pc": 0,
+          "state": "connected"
+        },
+        {
+          "t": 175,
+          "type": "dc.open",
+          "label": "_reliable"
+        },
+        {
+          "t": 8420,
+          "type": "track.stop",
+          "kind": "audio"
+        },
+        {
+          "t": 8426,
+          "type": "dc.close",
+          "label": "_reliable"
+        }
+      ],
+      "tracks": [
+        {
+          "kind": "audio",
+          "readyState": "ended",
+          "enabled": true,
+          "muted": false,
+          "createdAt": 123,
+          "stoppedAt": 8420,
+          "endedAt": null,
+          "settings": {
+            "sampleRate": 48000,
+            "channelCount": 1,
+            "echoCancellation": true,
+            "noiseSuppression": true,
+            "autoGainControl": true
+          }
+        }
+      ],
+      "recorders": [],
+      "pcStates": [
+        "closed",
+        "closed"
+      ]
+    }
+  }
+]

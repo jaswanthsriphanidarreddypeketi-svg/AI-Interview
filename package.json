@@ -1,0 +1,17 @@
+{
+  "name": "hellonova-webrtc-perf-sample",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "selftest": "node scripts/selftest.js",
+    "perf": "playwright test",
+    "perf:headed": "playwright test --headed",
+    "selftest:bot": "node scripts/selftest-bot.js",
+    "discover": "node scripts/discover.js",
+    "answers": "node -e \"const {spawnSync}=require('child_process');const win=process.platform==='win32';let r=win?spawnSync('powershell',['-ExecutionPolicy','Bypass','-File','scripts/make-answers.ps1'],{stdio:'inherit'}):spawnSync('python3',['scripts/make_answers_edge.py'],{stdio:'inherit'});if(!win&&r.error){r=spawnSync('python',['scripts/make_answers_edge.py'],{stdio:'inherit'});}process.exit(r.status==null?1:r.status)\"",
+    "interview": "playwright test tests/ai-interview.spec.js --headed"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0"
+  }
+}

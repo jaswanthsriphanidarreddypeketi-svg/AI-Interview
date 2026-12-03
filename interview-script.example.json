@@ -1,0 +1,8 @@
+{
+  "note": "Copy to interview-script.json. 'question' = the EXACT text configured in job setup. 'answer' = what the bot will say. 'audio' = file generated in fixtures/answers.",
+  "items": [
+    { "id": "q1", "question": "REPLACE with job question 1", "answer": "REPLACE with a 20-40 word spoken answer written the way people talk.", "audio": "q1.wav" },
+    { "id": "q2", "question": "REPLACE with job question 2", "answer": "REPLACE with the answer for question 2.", "audio": "q2.wav" },
+    { "id": "q3", "question": "REPLACE with job question 3", "answer": "REPLACE with the answer for question 3.", "audio": "q3.wav" }
+  ]
+}
