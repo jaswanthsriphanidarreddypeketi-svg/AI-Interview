@@ -68,7 +68,7 @@ No reachable revision of `run1-console.log` contains an invite URL, token, or ke
 
 ## 0c. Voice spike
 
-Scripts: `spikes/tts.js`, `spikes/voice-spike.js`
+Scripts: `spikes/tts.js`, `spikes/voice-spike.js`, `spikes/live-probe.js`
 Output: `spikes/out/voice-spike-results.json`, `spikes/out/voice-spike.log`
 
 ### TTS command
@@ -104,17 +104,53 @@ Interpretation:
 - The mock transcript is configured, not speech-to-text, so `WER = 0` here proves plumbing only, not STT accuracy.
 - The mock tolerated a 4 s think time with no idle prompt.
 
-### Live probe
+### Live probe (2026-12-04)
 
-**Skipped: `INTERVIEW_URL` is not set and no fresh invite is available.** `.env` contains an old `INTERVIEW_URL`; it was not read into the process, not used, and not printed. The spike prints an explicit skip.
+One fresh invite was used. Only `new URL(url).origin` (`https://test.hellonova.io`) is recorded; the
+invite URL and token were not printed or written.
 
-Evidence from the last captured live run (`reports/interview-2026-12-04T09-08-31-164Z/interview-data.json`):
+Flow:
+
+- Preflight reached the interview.
+- Greeting `"How are you today?"` answered with `intro.wav`; `"Sounds good?"` answered with
+  `intro2.wav`.
+- First real question: `"What is your notice period?"`
+- Held silence for 8 s after the question was committed, polling for a new AI message.
+- **No idle prompt appeared.** Spoke `generic-1.wav` (13.7 s).
+
+| Metric | Value |
+|---|---|
+| Question (committed) -> speech start | **8155 ms** |
+| Estimated silence from the AI's last word | **~10,155 ms** |
+| Idle prompt | **none within 8 s** |
+| Speech duration | 13,685 ms |
+| Transcript source | `ui` |
+| Speaker labels | `Neha`, `You` |
+| Answer transcript | "I have around 2 years of QA experience, ... solid evidence." |
+| Answer-only WER | **0.04** |
+
+Notes:
+
+- The capture commits a finished bubble about 2 s after it clears, so the true silence from the AI's
+  last word is about 2 s longer than the measured question -> speech-start value. The 8 s wait
+  therefore tested roughly **10 s of silence**.
+- The first live run concatenated the two prelude answers with the job answer, so the initial
+  all-lines WER was 0.73. Isolating the new candidate lines gives WER **0.04**.
+  `spikes/live-probe.js` now waits for a new candidate line and saves the transcript lines.
+- The site tolerated the delay: **6-8 s is safe**. The exact idle-prompt threshold is still unknown;
+  a longer deliberate wait (e.g., 15 s) would be needed to find it, and that was not worth risking
+  the invite.
+- `transcriptSource` is `ui` with candidate lines, so the evaluator can see what the interviewer
+  heard.
+
+### Earlier live run (historical)
+
+Evidence from the last captured full run (`reports/interview-2026-12-04T09-08-31-164Z/interview-data.json`):
 
 - `transcriptSource: "ui"` with **24 candidate transcript lines** (49 total lines). The evaluator can see what the interviewer heard.
 - **No "Are you still there?"** event in 18 turns / 10.2 minutes.
-- The bot started speaking ~0 s after each question because audio was pre-generated, so the live run does **not** prove tolerance of 2-6 s think time.
+- The bot started speaking ~0 s after each question because audio was pre-generated, so that run did **not** prove tolerance of a think time.
 - The site did tolerate long answers (10-32 s each) and gaps of up to ~33 s before the next AI line.
-- **Idle-prompt threshold is unknown** and needs one deliberate live probe.
 
 ### OpenRouter TTS
 
@@ -122,10 +158,10 @@ Confirmed available: `POST https://openrouter.ai/api/v1/audio/speech` with 44 sp
 
 ## Risks / assumptions to confirm
 
-1. Live tolerance of 2-6 s think time (LLM + TTS) is unverified. If the site emits an idle prompt, the persona needs a filler or must answer the prompt.
+1. Live tolerance of 6-8 s think time (LLM + TTS) is **verified**: the site tolerated roughly 10 s of silence with no idle prompt. The exact idle-prompt threshold is still unknown; a longer deliberate wait (15 s+) would be needed to find it.
 2. Edge TTS sends answer text to Microsoft's online service. Persona text will also go to OpenRouter and the chosen model's provider. This must be documented in the README.
 3. Python/edge-tts was installed on this machine. CI/another machine needs the same, or the pluggable TTS fallback.
-4. The live site's idle prompt timing can only be measured with a fresh invite.
+4. The exact idle-prompt threshold remains unknown, but 6-8 s is safe.
 
 ## Environment changes
 
