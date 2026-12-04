@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "turns": [
+    {
+      "i": 0,
+      "speaker": "interviewer",
+      "kind": "greeting",
+      "text": "Hello, I'm Neha, your AI interviewer. How are you today?",
+      "t": 0.0
+    },
+    {
+      "i": 1,
+      "speaker": "candidate",
+      "kind": "answer",
+      "text": "I'm doing well, thank you.",
+      "t": 6.2,
+      "textSource": "heard",
+      "wer": 0.0
+    },
+    {
+      "i": 2,
+      "speaker": "interviewer",
+      "kind": "question",
+      "text": "Thanks for sharing. Can you walk me through your resume and your testing background?",
+      "t": 9.1,
+      "ackText": "Thanks for sharing.",
+      "questionText": "Can you walk me through your resume and your testing background?"
+    },
+    {
+      "i": 3,
+      "speaker": "candidate",
+      "kind": "answer",
+      "text": "I have two years of experience testing web applications, mainly with Playwright and JavaScript.",
+      "t": 15.4,
+      "textSource": "heard",
+      "wer": 0.05
+    }
+  ]
+}

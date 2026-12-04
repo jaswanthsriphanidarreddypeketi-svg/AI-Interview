@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "turns": [
+    {
+      "i": 0,
+      "speaker": "interviewer",
+      "kind": "question",
+      "text": "Describe a difficult bug you found.",
+      "t": 1.0
+    },
+    {
+      "i": 1,
+      "speaker": "candidate",
+      "kind": "answer",
+      "text": "I found a race condition in the checkout flow and reported it with logs and exact reproduction steps.",
+      "t": 7.5,
+      "textSource": "intended"
+    },
+    {
+      "i": 2,
+      "speaker": "interviewer",
+      "kind": "ack",
+      "text": "Thanks, that's useful.",
+      "t": 20.0
+    }
+  ]
+}

@@ -8,3 +8,5 @@ fixtures/answer.wav
 fixtures/answers/test-q*.wav
 run1-console.log
 spikes/out/
+__pycache__/
+*.pyc

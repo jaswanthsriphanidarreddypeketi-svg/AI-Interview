@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "turns": [
+    {
+      "i": 0,
+      "speaker": "interviewer",
+      "kind": "question",
+      "text": "Have you worked with Kubernetes in production?",
+      "t": 2.0
+    },
+    {
+      "i": 1,
+      "speaker": "candidate",
+      "kind": "answer",
+      "text": "I don't know. I haven't used Kubernetes in production yet, but I have used Docker locally.",
+      "t": 8.0,
+      "textSource": "heard",
+      "wer": 0.08
+    },
+    {
+      "i": 2,
+      "speaker": "interviewer",
+      "kind": "ack",
+      "text": "That's fair, thanks for being honest.",
+      "t": 14.0
+    },
+    {
+      "i": 3,
+      "speaker": "interviewer",
+      "kind": "question",
+      "text": "What container tooling have you used?",
+      "t": 17.0
+    }
+  ]
+}
