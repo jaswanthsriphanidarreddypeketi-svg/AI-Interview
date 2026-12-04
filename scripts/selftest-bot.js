@@ -11,6 +11,7 @@ const { runInterviewBot } = require('../src/qa/bot');
 const { verifyRun } = require('../src/qa/verify');
 const { writeQaReport } = require('../src/report/qa-report');
 const base = require('../src/config/interview.config');
+require('./make-test-audio'); // creates the short mock recordings if they are missing
 
 const HTML = fs.readFileSync(path.join(__dirname, '../fixtures/mock-interview.html'), 'utf8');
 const botScript = {
@@ -66,6 +67,42 @@ const SCENARIOS = {
     silenceMs: 500,
     questions: [botScript.items[0].question, botScript.items[1].question, 'What is your favourite programming language and why?'], // Q3 reworded wrongly, Q4 never asked
     transcripts: [botScript.items[0].answer, 'I like cats and long walks on the beach very much indeed', botScript.items[2].answer],
+  },
+  acks: {
+    speakMs: 300,
+    betweenMs: 250,
+    silenceMs: 500,
+    acks: true, // Neha emits "Thanks for sharing that background." between questions
+    questions: botScript.items.map((i) => i.question),
+    transcripts: botScript.items.map((i) => i.answer),
+  },
+  segments: {
+    speakMs: 1200,
+    betweenMs: 250,
+    silenceMs: 500,
+    questions: [
+      { text: botScript.items[0].question, transcript: botScript.items[0].answer },
+      {
+        // The real site clears the bubble between streamed segments; this must be one turn.
+        text: 'Can you tell me more about the reusable helpers you built and what specific problems they solved?',
+        segments: [
+          'Can you tell me more about the reusable helpers',
+          'you built and what specific problems',
+          'they solved?',
+        ],
+        transcript: 'I built reusable page objects and fixtures so the tests stayed readable and easy to maintain.',
+      },
+    ],
+  },
+  fragment: {
+    speakMs: 2500,
+    betweenMs: 250,
+    silenceMs: 500,
+    questions: [
+      // The real interviewer sometimes pauses after a single word and then restarts.
+      { text: 'Can you', noAnswer: true },
+      { text: botScript.items[0].question, transcript: botScript.items[0].answer },
+    ],
   },
 };
 
@@ -147,7 +184,11 @@ async function runBot(name, scenario, script = botScript) {
   const page = await context.newPage();
   await page.goto('https://mock.local/');
   await page.getByRole('button', { name: /start interview/i }).click();
-  const runLog = await runInterviewBot(page, cfg, script, { answersDir: path.join(__dirname, '../fixtures/answers'), log: (m) => console.log(`  [${name}] ${m}`) });
+  const runLog = await runInterviewBot(page, cfg, script, {
+    answersDir: path.join(__dirname, '../fixtures/answers'),
+    checkAudioHashes: false, // synthetic selftest reuses a few real recordings for many different texts
+    log: (m) => console.log(`  [${name}] ${m}`),
+  });
   await browser.close();
   return runLog;
 }
@@ -290,6 +331,10 @@ function checkLengthBudget() {
   const budget = checkLengthBudget();
   const good = verifyAndWrite('good', await runBot('good', SCENARIOS.good), botScript);
   const bad = verifyAndWrite('bad', await runBot('bad', SCENARIOS.bad), botScript);
+  const ackRun = await runBot('acks', SCENARIOS.acks);
+  const acks = verifyAndWrite('acks', ackRun, botScript);
+  const segmentRun = await runBot('segments', SCENARIOS.segments, botScript);
+  const fragmentRun = await runBot('fragment', SCENARIOS.fragment, botScript);
   const bigRun = await runBot('selection', selectionScenario, selectionScript);
   fs.mkdirSync(path.join(__dirname, '../reports/selftest-bot/selection'), { recursive: true });
   fs.writeFileSync(path.join(__dirname, '../reports/selftest-bot/selection/run.json'), JSON.stringify(bigRun, null, 2));
@@ -299,7 +344,7 @@ function checkLengthBudget() {
   const noneRun = await runBot('noCandidate', noCandidateScenario, selectionScript);
   const none = verifyAndWrite('noCandidate', noneRun, selectionScript);
   const edge = Object.entries(scenarios()).map(([name, runLog]) => verifyAndWrite(name, runLog));
-  const all = [good, bad, big, bubble, none, ...edge];
+  const all = [good, bad, acks, big, bubble, none, ...edge];
   for (const r of all) {
     console.log(`\n== ${r.name} -> ${r.result.verdict.toUpperCase()}   (${r.file})`);
     r.result.checks.forEach((c) => console.log(`  [${c.status.padEnd(4)}] ${c.title}: ${c.detail}`));
@@ -328,6 +373,11 @@ function checkLengthBudget() {
     ['bad questions FAIL', st(bad, 'questions') === 'fail'],
     ['bad answers FAIL', st(bad, 'answers') === 'fail'],
     ['bad coverage FAIL', st(bad, 'coverage') === 'fail'],
+    ['acknowledgements ignored (not answered)', ackRun.turns.length === 4 && ackRun.asked.length === 4 && ackRun.events.filter((e) => e.type === 'ack').length >= 3 && acks.result.verdict === 'pass'],
+    ['segmented long message captured whole (one turn)', segmentRun.turns.length === 2 && segmentRun.asked.length === 2
+      && segmentRun.asked[1].text === 'Can you tell me more about the reusable helpers you built and what specific problems they solved?'],
+    ['short incomplete fragment is not answered', fragmentRun.turns.length === 1 && fragmentRun.asked.length === 1
+      && fragmentRun.asked[0].text === botScript.items[0].question],
     ['no-transcript answers SKIP', st(byName.noTranscript, 'answers') === 'skip'],
     ['no-transcript verdict INCONCLUSIVE', byName.noTranscript.result.verdict === 'inconclusive'],
     ['merged question WARN (not FAIL)', st(byName.merged, 'questions') === 'warn' && row(byName.merged, 'q1').status === 'warn'],
@@ -357,11 +407,16 @@ function checkLengthBudget() {
     ['transcriptSource ui with candidate lines', bigRun.transcriptSource === 'ui'],
     ['transcriptSource none without candidate lines', noneRun.transcriptSource === 'none'],
     ['asked entries keep raw text', bigRun.asked.every((a) => a.raw)],
+    ['cleanQuestion strips em-dash preamble', base.cleanQuestion("Got it, thanks for that. Next question — are you able to work onsite in Asia, or willing to relocate?") === 'are you able to work onsite in Asia, or willing to relocate?'],
+    ['cleanQuestion keeps a multi-sentence question', base.cleanQuestion("Excellent. That works perfectly for this role. Now, I'd like to hear about your technical experience. Can you describe a recent project where you used Java? What challenges did you face?") === 'Can you describe a recent project where you used Java? What challenges did you face?'],
+    ['cleanQuestion strips an And connector', base.cleanQuestion('Understood. And how did you ensure code quality?') === 'how did you ensure code quality?'],
+    ['cleanQuestion keeps the intro prelude', base.cleanQuestion("Perfect. I'm excited to learn about your experience and background. Just speak naturally at your own pace. We'll chat for about ten to fifteen minutes. Sounds good?") === 'Sounds good?'],
+    ['cleanQuestion strips a comma lead-in', base.cleanQuestion('For this role, what is your notice period?') === 'what is your notice period?'],
   ];
   let ok = true;
   checks.forEach(([label, pass]) => { if (!pass) ok = false; console.log(`  ${pass ? 'ok  ' : 'FAIL'} ${label}`); });
   console.log(ok
-    ? '\nBOT SELFTEST OK: passes a correct interview, catches wrong/missing question and a garbled answer, selects answers by meaning, and covers re-asks, reminders, transcript capture, no-transcript, merged, out-of-order and duplicate cases.'
+    ? '\nBOT SELFTEST OK: passes a correct interview, ignores acknowledgements, catches wrong/missing question and a garbled answer, selects answers by meaning, and covers re-asks, reminders, transcript capture, no-transcript, merged, out-of-order and duplicate cases.'
     : '\nBOT SELFTEST FAILED');
   process.exit(ok ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });

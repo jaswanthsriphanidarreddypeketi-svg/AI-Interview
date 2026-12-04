@@ -29,7 +29,10 @@ function guard(promise, ms, label, log) {
   return Promise.race([promise.catch(() => undefined), timeout]).finally(() => clearTimeout(timer));
 }
 
+let lastError = '';
+
 async function advanceToInterview(page, { timeoutMs = 90000, buttons = DEFAULT_BUTTONS, log = () => {} } = {}) {
+  lastError = '';
   const start = Date.now();
   const fullscreen = /start fullscreen|enter fullscreen|go fullscreen|allow fullscreen/i;
   const playAudio = /play (the )?(test )?(audio|sound)|play audio/i;
@@ -37,8 +40,26 @@ async function advanceToInterview(page, { timeoutMs = 90000, buttons = DEFAULT_B
 
   const connected = () => guard(page.evaluate(() => !!(window.__nova && window.__nova.connected())), 5000, 'connected check', log);
   let lastNote = 0;
+  let startRejected = '';
+
+  // A test invite can be consumed (the app keeps showing Start but silently rejects it).
+  // Surface the API answer instead of clicking the same button for two minutes.
+  page.on('response', async (res) => {
+    if (!/\/interviews\/livekit\/start\b/.test(res.url())) return;
+    try {
+      const body = await res.json();
+      if (body && body.status === 'limit_reached') {
+        startRejected = body.message || 'interview limit reached';
+      }
+    } catch { /* not JSON */ }
+  });
 
   while (Date.now() - start < timeoutMs) {
+    if (startRejected) {
+      lastError = `the app rejected start: ${startRejected}. Use a fresh/dedicated test invite.`;
+      log(`ERROR: ${lastError}`);
+      return false;
+    }
     if (await connected()) return true;
 
     // Fullscreen prompt shown after Start Interview.
@@ -124,5 +145,7 @@ async function endInterview(page, regexSource) {
   await sleep(3000);
   return true;
 }
+
+advanceToInterview.lastError = () => lastError;
 
 module.exports = { advanceToInterview, endInterview, FULLSCREEN_SHIM };

@@ -67,14 +67,45 @@ function rms() {
   return Math.sqrt(s / buf.length);
 }
 
+let ackFor = -1;
 function ask() {
   if (qi >= questions.length) {
     $('question').textContent = '';
     $('done').style.display = 'block';
     return;
   }
+  // Mimic the real interviewer: before the next question it sometimes emits a short
+  // acknowledgement that is NOT a question. The bot must not answer these.
+  if (M.acks && qi > 0 && ackFor !== qi) {
+    ackFor = qi;
+    const ack = 'Thanks for sharing that background.';
+    $('question').textContent = ack;
+    addLine('Neha', ack);
+    $('ai-speaking').style.display = 'block';
+    setTimeout(() => {
+      $('ai-speaking').style.display = 'none';
+      $('question').textContent = '';
+      setTimeout(ask, M.betweenMs === undefined ? 350 : M.betweenMs);
+    }, M.speakMs === undefined ? 500 : M.speakMs);
+    return;
+  }
   const q = questions[qi++];
-  $('question').textContent = q.text;
+  // Simulate the real app streaming a long message in segments: the bubble is briefly
+  // cleared between segments. The bot must treat this as ONE message, not several.
+  if (Array.isArray(q.segments) && q.segments.length > 1) {
+    let si = 0;
+    const step = () => {
+      $('question').textContent = '';
+      setTimeout(() => {
+        $('question').textContent = q.segments.slice(0, si + 1).join(' ');
+        si += 1;
+        if (si < q.segments.length) setTimeout(step, 150);
+      }, 120);
+    };
+    step();
+  } else {
+    $('question').textContent = q.text;
+  }
   addLine('Neha', q.truncateAi ? `${q.text.slice(0, 16)}…` : q.text);
   $('ai-speaking').style.display = 'block';
   setTimeout(() => {

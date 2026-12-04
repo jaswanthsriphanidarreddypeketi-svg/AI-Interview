@@ -1,13 +1,9 @@
-// The candidate bot: reads the question, waits for the AI to stop talking, speaks a scripted answer,
-// repeats until the interview ends. Everything it saw/said is returned as a log for verify.js.
 const fs = require('fs');
 const path = require('path');
 const { speak } = require('../voice');
 const { similarity, containment, normalize, answerHash } = require('./text');
 const { sleep } = require('../monitor');
 const BASE_CFG = require('../config/interview.config');
-const fs = require('fs');
-const path = require('path');
 
 const stamp = (t0) => Math.round((Date.now() - t0) / 100) / 10;
 const typeOf = (item) => (String((item && item.type) || 'main').toLowerCase() === 'followup' ? 'followup' : 'main');
@@ -33,31 +29,25 @@ async function isAiAudioQuiet(page, cfg) {
     return { quiet: true, reason: 'probe not available' };
   }
 
+  const start = Date.now();
   let quietSince = null;
-  let lastEnergy = 0;
-  let lastCheck = 0;
 
   while (Date.now() - start < 5000) { // max wait 5s
-    const { e, ts } = await page.evaluate(() => {
+    const { e } = await page.evaluate(async () => {
       try {
         const rep = await window.__nova.inboundEnergy();
-        return { e: rep.totalAudioEnergy || 0, ts: Date.now() };
+        return { e: rep.e || 0 };
       } catch (err) {
-        return { e: 0, ts: Date.now() };
+        return { e: 0 };
       }
     });
 
     if (e > energyRate) {
       quietSince = null; // reset if energy spikes
     } else {
-      if (quietSince === null) {
-        quietSince = Date.now();
-        lastEnergy = e;
-        lastCheck = ts;
-      } else if (Date.now() - lastCheck >= 100) { // check every 100ms
-        if (Date.now() - lastCheck >= silenceMs) {
-          return { quiet: true, reason: 'continuous quiet' };
-        }
+      if (quietSince === null) quietSince = Date.now();
+      else if (Date.now() - quietSince >= silenceMs) {
+        return { quiet: true, reason: 'continuous quiet' };
       }
     }
     await sleep(100);
@@ -79,10 +69,6 @@ async function isAiSpeakingVisible(page, cfg) {
   }
 }
 
-const stamp = (t0) => Math.round((Date.now() - t0) / 100) / 10;
-const typeOf = (item) => (String((item && item.type) || 'main').toLowerCase() === 'followup' ? 'followup' : 'main');
-const REASK_TEXT = /circle back|let me ask (more )?directly|refocus|once more|repeat (that|the question)/i;
-
 /** The in-page capture (src/qa/chat-capture.js) sees the bubble while it streams; prefer it. */
 async function readChat(page) {
   return page.evaluate(() => (window.__qaChat ? window.__qaChat.snapshot() : null)).catch(() => null);
@@ -90,9 +76,7 @@ async function readChat(page) {
 
 function cleanQuestion(cfg, raw) {
   const cleaned = cfg.cleanQuestion ? cfg.cleanQuestion(raw) : raw;
-  const trimmed = String(cleaned || raw || '').trim();
-  const endsSentence = /[.?!]$/.test(trimmed);
-  return { text: trimmed, endsSentence };
+  return String(cleaned || raw || '').trim();
 }
 
 /**
@@ -179,20 +163,21 @@ async function getTranscript(page, cfg) {
   return (await readTranscript(page, cfg)).lines;
 }
 
-async function openTranscript(page, cfg, log) {
+async function openTranscript(page, cfg, log, { quiet = false } = {}) {
   let count = await page.locator(cfg.selectors.transcriptLine).count().catch(() => 0);
   if (count) return { opened: false, count };
   const button = page.locator(cfg.selectors.transcriptButton).first();
   const visible = await button.isVisible().catch(() => false);
   const viewport = page.viewportSize ? page.viewportSize() : null;
   if (!visible) {
-    log(`WARN: transcript button is not visible at ${viewport ? `${viewport.width}x${viewport.height}` : 'the current viewport'}; transcript capture may be unavailable`);
+    if (!quiet) log(`WARN: transcript button is not visible at ${viewport ? `${viewport.width}x${viewport.height}` : 'the current viewport'}; transcript capture may be unavailable`);
     return { opened: false, count };
   }
   await button.click({ timeout: 3000 }).catch((e) => log(`WARN: could not open the transcript: ${e.message}`));
   await sleep(500);
   count = await page.locator(cfg.selectors.transcriptLine).count().catch(() => 0);
-  if (!count) log('WARN: transcript panel opened, but transcriptLine matched nothing');
+  // An empty panel is normal right after joining: the first line only appears once Neha speaks.
+  if (!count && !quiet) log('transcript panel is open and still empty; lines will be read as the interview progresses');
   return { opened: true, count };
 }
 
@@ -340,6 +325,74 @@ function selectAnswer(q, script, state) {
 /** The site streams text word by word; a message is only complete once it ends in "?". */
 const isCompleteQuestion = (t) => /\?\s*$/.test(String(t || ''));
 
+const QUESTION_START = /^(how|what|why|when|where|who|which|can|could|would|should|do|does|did|are|is|was|were|have|has|had|tell me|describe|walk me|share|explain|give me|let'?s talk)\b/i;
+
+/** True for a real question, not an acknowledgement such as "Thanks for sharing that." */
+function looksLikeQuestion(t) {
+  const s = String(t || '').trim();
+  if (!s) return false;
+  if (isCompleteQuestion(s)) return true;
+  return QUESTION_START.test(s);
+}
+
+/**
+ * Consume the AI chat capture one finished message at a time. The site removes the bubble when
+ * Neha stops speaking; chat-capture pushes that finished text into `streams`. Reading finished
+ * messages (instead of the half-typed bubble) is what prevents answering "I appreciate" or
+ * "Thanks" as if it were a question.
+ */
+function newChatState() {
+  return { lastTotal: 0, queue: [], stableText: '', stableAt: 0, suppress: '' };
+}
+
+async function nextFinishedMessage(page, cfg, st) {
+  const snap = await readChat(page);
+  if (!snap) return null;
+  const total = Number.isFinite(snap.total) ? snap.total : snap.seq;
+  if (!Number.isFinite(st.lastTotal)) st.lastTotal = total;
+  if (total > st.lastTotal) {
+    const delta = Math.min(total - st.lastTotal, snap.streams.length);
+    st.lastTotal = total;
+    if (delta > 0) st.queue.push(...snap.streams.slice(-delta));
+  }
+  while (st.queue.length) {
+    const text = st.queue.shift();
+    if (st.suppress && text === st.suppress) { st.suppress = ''; continue; }
+    if (text) return text;
+  }
+
+  // Fallback for the rare case where the bubble is never removed: accept a stable, complete
+  // question after a generously long silence. A later matching push is suppressed above.
+  const cur = String(snap.cur || '').trim();
+  if (cur && looksLikeQuestion(cur)) {
+    if (cur !== st.stableText) { st.stableText = cur; st.stableAt = Date.now(); }
+    const stableMs = Math.max(Number(cfg.timing.aiSilenceMs) || 3000, 8000);
+    if (Date.now() - st.stableAt >= stableMs) {
+      st.suppress = cur;
+      st.stableText = '';
+      st.stableAt = 0;
+      return cur;
+    }
+  } else {
+    st.stableText = '';
+    st.stableAt = 0;
+  }
+  return null;
+}
+
+/** Wait for one finished AI message (or the completion screen). */
+async function waitForAiMessage(page, cfg, st, timeoutMs, log) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (await isDone(page, cfg.selectors.done)) return { kind: 'done' };
+    const text = await nextFinishedMessage(page, cfg, st);
+    if (text) return { kind: 'message', raw: text, text: cleanQuestion(cfg, text) };
+    await sleep(150);
+  }
+  log(`waiting for the interviewer to speak (${Math.round(timeoutMs / 1000)}s)`);
+  return { kind: 'timeout' };
+}
+
 /**
  * Capture one AI turn. The bubble is removed when Neha finishes speaking, so removal
  * (with a new stream seq) is the primary end signal. "Ends with ? and no growth" is
@@ -395,7 +448,9 @@ function assignTranscript(turns, lines, firstAiAt) {
       chosen = candidates.filter((l) => l.index >= cursor && Number.isFinite(l.at) && l.at >= lo && l.at <= hi);
     }
     if (!chosen.length) {
-      const next = candidates[cursor];
+      // cursor is a transcript line index, not a position in the candidate array, so search
+      // for the next candidate at/after it. This keeps turns assigned when timestamps drift.
+      const next = candidates.find((l) => l.index >= cursor);
       if (next) chosen = [next];
     }
     turn.transcriptText = chosen.map((l) => l.text).join(' ').trim();
@@ -408,23 +463,24 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   const log = opts.log || ((m) => console.log(`[bot] ${m}`));
   const shots = opts.screenshot || (async () => {});
   const answersDir = opts.answersDir || 'fixtures/answers';
-  const hashCheck = checkAnswerHashes(script, answersDir);
-  if (hashCheck.warnings.length) {
-    for (const w of hashCheck.warnings) log(`WARN: ${w}`);
-  }
-  if (hashCheck.errors.length) {
-    throw new Error(`Refusing to start: answer audio is stale or missing its .txthash file. Run "npm run answers" first.\n- ${hashCheck.errors.join('\n- ')}`);
+  if (opts.checkAudioHashes !== false) {
+    const hashCheck = checkAnswerHashes(script, answersDir);
+    if (hashCheck.warnings.length) {
+      for (const w of hashCheck.warnings) log(`WARN: ${w}`);
+    }
+    if (hashCheck.errors.length) {
+      throw new Error(`Refusing to start: answer audio is stale or missing its .txthash file. Run "npm run answers" first.\n- ${hashCheck.errors.join('\n- ')}`);
+    }
   }
   const t0 = Date.now();
   const asked = []; const turns = []; const events = []; const preludeLog = [];
   const expected = Array.isArray(script.items) ? script.items : [];
   const state = ensureState({ thresholds: cfg.thresholds });
   let lastQ = ''; let lastRawQ = ''; let ended = 'unknown';
-  let lastSeen = Date.now();
-  let lastSeq = -1;
   let queued = null;
   let firstAiAt = null;
-  let warnedNoBubble = false;
+  let lastTurnEnd = t0;
+  const chat = newChatState();
 
   const prelude = Array.isArray(script.prelude) ? script.prelude : [];
   const usedPrelude = new Set();
@@ -440,79 +496,57 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     return -1;
   };
 
-  const opened = await openTranscript(page, cfg, log);
-  const transcriptAvailable = opened.count > 0;
-  if (!transcriptAvailable) log('WARN: no transcript lines are available; transcriptSource will be "none"');
-  const questionNodes = await page.locator(cfg.selectors.question).count().catch(() => 0);
-  if (!questionNodes) log(`WARN: question selector "${cfg.selectors.question}" matched nothing; relying on live/transcript capture`);
+  const opened = await openTranscript(page, cfg, log, { quiet: true });
+  if (opened.opened) log('transcript panel opened (it starts empty; lines are read as the interview progresses)');
+  else if (!opened.count) log('WARN: transcript panel could not be opened; answer fidelity will be reported as unchecked');
+
+  const isExpectedQuestion = (t) => expected.some((e) => similarity(t, e.question) >= cfg.thresholds.sameQuestion);
+  const isQuestionText = (t) => looksLikeQuestion(t) || isExpectedQuestion(t);
+
+  const speakPrelude = async (pi, chunk, raw) => {
+    usedPrelude.add(pi);
+    lastQ = chunk;
+    lastRawQ = raw || chunk;
+    const at = stamp(t0);
+    const speakStart = Date.now();
+    log(`prelude: "${chunk.slice(0, 90)}" -> ${prelude[pi].audio}`);
+    try {
+      await speak(page, path.resolve(answersDir, prelude[pi].audio));
+    } catch (e) {
+      events.push({ at: stamp(t0), type: 'speak-error', answerId: prelude[pi].id, error: e.message });
+      log(`could not speak prelude ${prelude[pi].audio}: ${e.message}`);
+      return;
+    }
+    preludeLog.push({
+      at,
+      raw: raw || chunk,
+      answerId: prelude[pi].id,
+      speakStartedAt: Math.round((speakStart - t0) / 100) / 10,
+    });
+    lastTurnEnd = Date.now();
+  };
 
   while (Date.now() - t0 < cfg.timing.interviewMaxMs) {
     if (await isDone(page, cfg.selectors.done)) { ended = 'done'; break; }
 
-    let seen = null;
-    let chunk = '';
-    let raw = '';
-    let settled = null;
-    let fromTranscript = false;
-    let isQueued = false;
-
+    let msg = null;
     if (queued) {
-      isQueued = true;
-      chunk = queued.text;
-      raw = queued.raw;
-      settled = { raw, text: chunk };
+      msg = queued;
       queued = null;
     } else {
-      seen = await readQuestion(page, cfg);
-      chunk = seen.text;
-      raw = seen.raw;
-      if (seen.snap) {
-        lastSeq = seen.snap.seq;
-        if (!chunk) {
-          const lastStream = seen.snap.streams[seen.snap.streams.length - 1];
-          if (lastStream && lastStream !== lastRawQ && cleanQuestion(cfg, lastStream) !== lastQ) {
-            chunk = cleanQuestion(cfg, lastStream);
-            raw = lastStream;
-            settled = { raw, text: chunk };
-          }
-        }
-      }
+      const r = await waitForAiMessage(page, cfg, chat, cfg.timing.aiMaxWaitMs, log);
+      if (r.kind === 'done') { ended = 'done'; break; }
+      if (r.kind === 'timeout') continue;
+      msg = r;
     }
 
-    if (!chunk || (!isQueued && chunk === lastQ)) {
-      if (chunk && chunk !== lastQ) lastSeen = Date.now();
-      if (!chunk && Date.now() - lastSeen > 15000) {
-        log(`waiting for a question (page text: "${(raw || '').slice(0, 80)}")`);
-        lastSeen = Date.now();
-      }
-      await sleep(250);
-      continue;
-    }
-    if (chunk !== lastQ) lastSeen = Date.now();
-
-    // Opening the panel must not hide the live bubble. If it does, use the transcript AI line
-    // for the question text and mark the entry so the report can show it may be truncated.
-    if (transcriptAvailable && !isQueued) {
-      const bubbleCount = await page.locator(cfg.selectors.question).count().catch(() => 0);
-      if (!bubbleCount) {
-        const tr = await readTranscript(page, cfg);
-        const aiLine = tr.lines.filter((l) => !l.candidate).slice(-1)[0];
-        if (aiLine && aiLine.text) {
-          chunk = cleanQuestion(cfg, aiLine.text);
-          raw = aiLine.text;
-          settled = { raw, text: chunk };
-          fromTranscript = true;
-          if (!warnedNoBubble) {
-            log('WARN: live question bubble is not present after opening the transcript; using transcript AI text (it may be truncated)');
-            warnedNoBubble = true;
-          }
-        }
-      }
-    }
-
+    const raw = String(msg.raw || '').trim();
+    const chunk = String(msg.text || cleanQuestion(cfg, raw) || '').trim();
+    if (!chunk) continue;
+    const aiWaitMs = Date.now() - lastTurnEnd;
     if (firstAiAt === null) firstAiAt = stamp(t0);
 
-    // The outro bubble disappears from the DOM, so match the text we captured.
+    // The outro bubble disappears from the DOM once the completion panel appears.
     if (cfg.doneText && (cfg.doneText.test(raw) || cfg.doneText.test(chunk))) {
       ended = 'done';
       lastQ = chunk;
@@ -522,7 +556,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       break;
     }
 
-    // Time warnings are not questions. Never speak over them; remember the text so it is not re-detected.
+    // Time warnings are not questions. Never speak over them.
     if (cfg.reminderText && (cfg.reminderText.test(raw) || cfg.reminderText.test(chunk))) {
       lastQ = chunk;
       lastRawQ = raw || chunk;
@@ -534,31 +568,21 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     // ---- small-talk prelude (greeting / "sounds good" / "are you still there?") ----
     const pi = preludeHit(chunk);
     if (pi >= 0) {
-      usedPrelude.add(pi);
-      lastQ = chunk;
-      lastRawQ = raw || chunk;
-      const at = stamp(t0);
-      const speakStart = Date.now();
-      log(`prelude: "${chunk.slice(0, 90)}" -> ${prelude[pi].audio}`);
-      await speak(page, path.resolve(answersDir, prelude[pi].audio));
-      preludeLog.push({
-        at,
-        raw: raw || chunk,
-        answerId: prelude[pi].id,
-        speakStartedAt: Math.round((speakStart - t0) / 100) / 10,
-      });
+      await speakPrelude(pi, chunk, raw);
       continue;
     }
 
-    // ---- a new job question is on screen ----
-    const capStart = Date.now();
-    if (!settled) settled = await captureTurn(page, cfg,
-      (q) => isCompleteQuestion(q) || expected.some((e) => similarity(q, e.question) >= cfg.thresholds.questionMatch),
-      log, seen ? seen.snap : null);
-    const q = settled.text || chunk;
-    const qRaw = settled.raw || raw || q;
-    if (!q || (!isQueued && q === lastQ)) { await sleep(250); continue; }
-    const capMs = Date.now() - capStart;
+    // Acknowledgements ("Thanks for sharing that.") are finished messages too, but they are
+    // not questions. Speaking here was what made the old bot talk over Neha and chase loops.
+    if (!isQuestionText(chunk)) {
+      events.push({ at: stamp(t0), type: 'ack', text: raw || chunk });
+      log(`ignoring acknowledgement (not a question): "${chunk.slice(0, 90)}"`);
+      continue;
+    }
+
+    // ---- a real job question ----
+    const q = chunk;
+    const qRaw = raw || q;
     lastQ = q;
     lastRawQ = qRaw;
 
@@ -573,7 +597,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       at: stamp(t0),
       matchedExpected: matched,
       similarity: best >= 0 ? Math.round(sims[best] * 100) / 100 : 0,
-      fromTranscript,
+      fromTranscript: false,
     };
 
     const choice = selectAnswer(q, script, state);
@@ -589,7 +613,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     askedEntry.matchScore = Math.round(choice.matchScore * 100) / 100;
     askedEntry.matchedId = choice.matchedId;
     asked.push(askedEntry);
-    log(`Q${qNo} @${stamp(t0)}s: "${q.slice(0, 90)}" -> ${choice.answerSource} "${item.id}" (${Math.round(choice.matchScore * 100)}%)${fromTranscript ? ' [from transcript]' : ''}`);
+    log(`Q${qNo} @${stamp(t0)}s: "${q.slice(0, 90)}" -> ${choice.answerSource} "${item.id}" (${Math.round(choice.matchScore * 100)}%)`);
 
     const answerFile = path.resolve(opts.answersDir || 'fixtures/answers', item.audio);
     const speakStart = Date.now();
@@ -603,6 +627,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       break;
     }
     const speakEnd = Date.now();
+    lastTurnEnd = speakEnd;
     if (cfg.selectors.submitAnswer) await page.locator(cfg.selectors.submitAnswer).first().click({ timeout: 3000 }).catch(() => {});
     log(`   answered with "${item.id}" via ${choice.answerSource} (${Math.round(durMs / 1000)}s)`);
 
@@ -623,9 +648,9 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       answerDurationMs: durMs,
       transcriptText: '',
       transcriptAt: [],
-      aiWaitMs: capMs,
-      aiAudioDetected: !!settled,
-      fromTranscript,
+      aiWaitMs,
+      aiAudioDetected: true,
+      fromTranscript: false,
       speakStartedAt: Math.round((speakStart - t0) / 100) / 10,
       speakEndedAt: Math.round((speakEnd - t0) / 100) / 10,
       nextQuestionAt: null,
@@ -633,40 +658,48 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       timedOut: false,
     };
 
-    // ---- wait for the interview to move on ----
+    // ---- wait for the next question (ignore acknowledgements in between) ----
     let moved = false; let timedOut = false;
     const waitStart = Date.now();
     while (Date.now() - waitStart < cfg.timing.questionTimeoutMs) {
       if (await isDone(page, cfg.selectors.done)) {
         ended = 'done'; moved = true; turn.nextQuestionAt = stamp(t0); break;
       }
-      const next = await readQuestion(page, cfg);
-      const snap = next.snap;
-      if (snap && snap.seq > lastSeq) {
-        lastSeq = snap.seq;
-        if (next.text) {
-          moved = true;
-          turn.nextQuestionAt = stamp(t0);
-          queued = { raw: next.raw, text: next.text };
-          break;
-        }
-        const lastStream = snap.streams[snap.streams.length - 1];
-        if (lastStream && lastStream !== lastRawQ && cleanQuestion(cfg, lastStream) !== lastQ) {
-          moved = true;
-          turn.nextQuestionAt = stamp(t0);
-          queued = { raw: lastStream, text: cleanQuestion(cfg, lastStream) };
-          break;
-        }
+      const remaining = cfg.timing.questionTimeoutMs - (Date.now() - waitStart);
+      const r = await waitForAiMessage(page, cfg, chat, Math.min(remaining, 15000), log);
+      if (r.kind === 'done') { ended = 'done'; moved = true; turn.nextQuestionAt = stamp(t0); break; }
+      if (r.kind === 'timeout') continue;
+
+      const raw2 = String(r.raw || '').trim();
+      const text2 = String(r.text || cleanQuestion(cfg, raw2) || '').trim();
+      if (!text2) continue;
+
+      if (cfg.doneText && (cfg.doneText.test(raw2) || cfg.doneText.test(text2))) {
+        events.push({ at: stamp(t0), type: 'outro', text: raw2 || text2 });
+        log(`interview outro detected: "${text2.slice(0, 90)}"`);
+        ended = 'done'; moved = true; turn.nextQuestionAt = stamp(t0); break;
       }
-      if (next.text && next.text !== lastQ) {
-        moved = true;
-        turn.nextQuestionAt = stamp(t0);
-        queued = { raw: next.raw, text: next.text };
-        break;
+      if (cfg.reminderText && (cfg.reminderText.test(raw2) || cfg.reminderText.test(text2))) {
+        events.push({ at: stamp(t0), type: 'reminder', text: raw2 || text2 });
+        log(`reminder detected; not answering: "${text2.slice(0, 90)}"`);
+        continue;
       }
-      await sleep(250);
+      const pi2 = preludeHit(text2);
+      if (pi2 >= 0) {
+        await speakPrelude(pi2, text2, raw2);
+        continue;
+      }
+      if (!isQuestionText(text2)) {
+        events.push({ at: stamp(t0), type: 'ack', text: raw2 || text2 });
+        log(`ignoring acknowledgement (not a question): "${text2.slice(0, 90)}"`);
+        continue;
+      }
+      moved = true;
+      turn.nextQuestionAt = stamp(t0);
+      queued = { raw: raw2, text: text2 };
+      break;
     }
-    if (!moved) {
+    if (!moved && ended !== 'done') {
       timedOut = true;
       turn.nextQuestionAt = stamp(t0);
       await shots(`timeout-q${asked.length}`);
@@ -680,7 +713,12 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   }
   if (ended === 'unknown') ended = 'max-time';
   await sleep(cfg.timing.transcriptSettleMs);
-  const transcript = await readTranscript(page, cfg);
+  await openTranscript(page, cfg, log, { quiet: true }); // make sure the panel is open for the final read
+  let transcript = await readTranscript(page, cfg);
+  if (!transcript.lines.length) {
+    await sleep(1500);
+    transcript = await readTranscript(page, cfg);
+  }
   // The outro bubble is removed the instant the completion panel appears. Recover it from the
   // transcript so it is still logged as an event (and never answered).
   if (ended === 'done' && !events.some((e) => e.type === 'outro')) {

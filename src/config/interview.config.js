@@ -16,14 +16,25 @@ module.exports = {
   // Prompts that are time warnings, not real questions. Used by verification/reporting.
   reminderText: /minutes remaining|nearing the end|time remaining/i,
 
-  // Chat bubbles contain acknowledgements before the question. Keep only the question part.
+  // Chat bubbles often put an acknowledgement / "Next question —" preamble before the real
+  // question. Return the earliest suffix that starts with a question phrase, so a multi-sentence
+  // question is kept intact while the preamble is dropped.
   cleanQuestion: (t) => {
     const s = String(t || '')
       .replace(/[\u2500-\u259f|]+$/u, '') // typewriter caret glyphs at the end of a bubble
       .replace(/\s+/g, ' ')
       .trim();
-    const m = s.match(/(?:^|[.!?,:;]\s*)((?:How are you|Are you still there|Sounds good|Are you ready|Are you able|Can you|Could you|Would you|Were you|Describe|How do you|How did|How would|What is|What are|What was|What were|Have you|Do you|Why do you|Why did|Tell me|Walk me through|I'd like to)[\s\S]*)$/i);
-    return (m ? m[1] : s).trim();
+    const questionStart = /^(?:how|what|why|when|where|who|which|can|could|would|should|do|does|did|are|is|was|were|have|has|had|tell me|describe|walk me|share|explain|give me|sounds good|let'?s talk)\b/i;
+    const connector = /^(?:(?:and|so|but|now|then|okay|ok|great|alright|well)[, ]+)/i;
+    const starts = [0];
+    const boundary = /[.!?;:,]\s+|\s+[—–-]\s+/g;
+    let m;
+    while ((m = boundary.exec(s))) starts.push(m.index + m[0].length);
+    for (const pos of starts) {
+      const candidate = s.slice(pos).trim().replace(connector, '');
+      if (questionStart.test(candidate)) return candidate;
+    }
+    return s;
   },
 
   // Audio/speech gates for the AI-finished condition.

@@ -43,7 +43,7 @@ test('bot candidate completes the AI interview and answers are verified', async 
   const connectedWithinMs = typeof connected === 'number' ? Date.now() - started : null;
   console.log(`[flow] connected: ${connectedWithinMs === null ? 'no' : `yes (${Math.round(connectedWithinMs / 1000)}s)`}`);
   if (connectedWithinMs === null) await page.screenshot({ path: testInfo.outputPath('stuck-before-interview.png') });
-  expect(connectedWithinMs, 'never reached the interview (see screenshot + selectors in src/flow/advance.js)').not.toBeNull();
+  expect(connectedWithinMs, advanceToInterview.lastError() || 'never reached the interview (see screenshot + selectors in src/flow/advance.js)').not.toBeNull();
 
   const sampler = startSampler(page, 5000);
   const run = await runInterviewBot(page, cfg, script, {
