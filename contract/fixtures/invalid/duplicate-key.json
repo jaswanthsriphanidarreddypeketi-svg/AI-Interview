@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "turns": [
+    {
+      "i": 0,
+      "speaker": "interviewer",
+      "kind": "question",
+      "text": "First text.",
+      "text": "Second text.",
+      "t": 1.5
+    }
+  ]
+}

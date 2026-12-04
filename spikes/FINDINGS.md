@@ -37,6 +37,35 @@ Scanned locally with `spikes/scan-log.js` (reports counts only, never prints val
 - No token rotation is needed for this file.
 - Added `run1-console.log` to `.gitignore` and removed it from the index (`git rm --cached`), keeping the local file. Git history was not rewritten.
 
+### Git history check
+
+The file is reachable from two commits (`f4416b1` added it, `6524fbc` deleted it). A full object
+enumeration found exactly **one blob**:
+
+```
+git rev-list --all --objects | Select-String 'run1-console\.log$'
+2fc2bdd32f51566633702696b8fccdb4a009e780 run1-console.log
+```
+
+`git cat-file -s` reports 22,792 bytes, and `git hash-object run1-console.log` returns the same
+`2fc2bdd...` hash, so the working copy is byte-identical to the only committed revision. Raw-byte
+extraction (`cmd /c "git cat-file blob <hash> > <tmp>"`) scanned clean:
+
+```json
+{
+  "bytes": 22792,
+  "lines": 189,
+  "urlCount": 0,
+  "origins": [],
+  "hasInviteParam": false,
+  "inviteUrlCount": 0,
+  "uniqueInviteTokens": 0,
+  "keyLikeStrings": 0
+}
+```
+
+No reachable revision of `run1-console.log` contains an invite URL, token, or key.
+
 ## 0c. Voice spike
 
 Scripts: `spikes/tts.js`, `spikes/voice-spike.js`

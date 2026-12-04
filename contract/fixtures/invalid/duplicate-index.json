@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "turns": [
+    {
+      "i": 0,
+      "speaker": "interviewer",
+      "kind": "question",
+      "text": "Tell me about yourself.",
+      "t": 1.5
+    },
+    {
+      "i": 0,
+      "speaker": "interviewer",
+      "kind": "question",
+      "text": "Tell me about yourself.",
+      "t": 2.5
+    }
+  ]
+}

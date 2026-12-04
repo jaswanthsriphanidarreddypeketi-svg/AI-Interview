@@ -1,0 +1,105 @@
+{
+  "cases": [
+    {
+      "file": "unknown-top-level-key.json",
+      "code": "unknown_key"
+    },
+    {
+      "file": "unknown-turn-key.json",
+      "code": "unknown_key"
+    },
+    {
+      "file": "bad-schema.json",
+      "code": "bad_schema"
+    },
+    {
+      "file": "schema-string.json",
+      "code": "bad_schema"
+    },
+    {
+      "file": "schema-bool.json",
+      "code": "bad_schema"
+    },
+    {
+      "file": "turns-not-array.json",
+      "code": "turns_not_array"
+    },
+    {
+      "file": "turn-not-object.json",
+      "code": "turn_not_object"
+    },
+    {
+      "file": "unknown-speaker.json",
+      "code": "bad_speaker"
+    },
+    {
+      "file": "unknown-kind.json",
+      "code": "bad_kind"
+    },
+    {
+      "file": "unknown-text-source.json",
+      "code": "bad_text_source"
+    },
+    {
+      "file": "missing-text.json",
+      "code": "bad_text"
+    },
+    {
+      "file": "empty-text.json",
+      "code": "bad_text"
+    },
+    {
+      "file": "missing-t.json",
+      "code": "bad_time"
+    },
+    {
+      "file": "negative-t.json",
+      "code": "bad_time"
+    },
+    {
+      "file": "bool-index.json",
+      "code": "bad_index"
+    },
+    {
+      "file": "bool-time.json",
+      "code": "bad_time"
+    },
+    {
+      "file": "duplicate-index.json",
+      "code": "duplicate_index"
+    },
+    {
+      "file": "negative-index.json",
+      "code": "bad_index"
+    },
+    {
+      "file": "negative-wer.json",
+      "code": "bad_wer"
+    },
+    {
+      "file": "empty-ack-text.json",
+      "code": "bad_optional_text"
+    },
+    {
+      "file": "candidate-question.json",
+      "code": "bad_speaker_kind"
+    },
+    {
+      "file": "interviewer-answer.json",
+      "code": "bad_speaker_kind"
+    },
+    {
+      "file": "time-order.json",
+      "code": "bad_time_order"
+    },
+    {
+      "file": "index-order.json",
+      "code": "bad_index_order"
+    },
+    {
+      "file": "duplicate-key.json",
+      "code": "duplicate_key",
+      "mode": "load"
+    }
+  ]
+}
