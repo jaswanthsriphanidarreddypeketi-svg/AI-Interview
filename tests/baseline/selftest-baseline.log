@@ -1,0 +1,281 @@
+C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\fixtures\answers\test-q1.wav
+C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\fixtures\answers\test-q2.wav
+C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\fixtures\answers\test-q3.wav
+C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\fixtures\answers\test-q4.wav
+
+== length budget
+  happy-path audio estimate: 638 words / 2.5 per second = 255.2s (4.3 min)
+  ok   every main/follow-up/bank answer is within its word cap
+  [good] transcript panel opened (it starts empty; lines are read as the interview progresses)
+  [good] Q1 @2.4s: "Tell me about yourself and your background in software testing." -> matched "q1" (100%)
+  [good]    answered with "q1" via matched (1s)
+  [good] Q2 @6.3s: "How do you decide what to automate and what to test manually?" -> intent "q2" (100%)
+  [good]    answered with "q2" via intent (1s)
+  [good] Q3 @10.2s: "Describe a difficult bug you found and how you reported it." -> intent "q3" (100%)
+  [good]    answered with "q3" via intent (1s)
+  [good] Q4 @14.1s: "Where do you see yourself in three years?" -> intent "q4" (100%)
+  [good]    answered with "q4" via intent (1s)
+  [good] finished: done after 16s, 4 answer(s), transcript source ui
+  [bad] transcript panel opened (it starts empty; lines are read as the interview progresses)
+  [bad] Q1 @2.4s: "Tell me about yourself and your background in software testing." -> matched "q1" (100%)
+  [bad]    answered with "q1" via matched (1s)
+  [bad] Q2 @6.2s: "How do you decide what to automate and what to test manually?" -> intent "q2" (100%)
+  [bad]    answered with "q2" via intent (1s)
+  [bad] Q3 @10.1s: "What is your favourite programming language and why?" -> generic "generic-1" (0%)
+  [bad]    answered with "generic-1" via generic (1s)
+  [bad] finished: done after 12.1s, 3 answer(s), transcript source ui
+  [acks] transcript panel opened (it starts empty; lines are read as the interview progresses)
+  [acks] Q1 @2.3s: "Tell me about yourself and your background in software testing." -> matched "q1" (100%)
+  [acks]    answered with "q1" via matched (1s)
+  [acks] ignoring acknowledgement (not a question): "Thanks for sharing that background."
+  [acks] Q2 @6.9s: "How do you decide what to automate and what to test manually?" -> intent "q2" (100%)
+  [acks]    answered with "q2" via intent (1s)
+  [acks] ignoring acknowledgement (not a question): "Thanks for sharing that background."
+  [acks] Q3 @11.3s: "Describe a difficult bug you found and how you reported it." -> intent "q3" (100%)
+  [acks]    answered with "q3" via intent (1s)
+  [acks] ignoring acknowledgement (not a question): "Thanks for sharing that background."
+  [acks] Q4 @15.6s: "Where do you see yourself in three years?" -> intent "q4" (100%)
+  [acks]    answered with "q4" via intent (1s)
+  [acks] finished: done after 17.5s, 4 answer(s), transcript source ui
+  [segments] transcript panel opened (it starts empty; lines are read as the interview progresses)
+  [segments] Q1 @3.3s: "Tell me about yourself and your background in software testing." -> matched "q1" (100%)
+  [segments]    answered with "q1" via matched (1s)
+  [segments] Q2 @7.9s: "Can you tell me more about the reusable helpers you built and what specific problems they " -> generic "generic-1" (0%)
+  [segments]    answered with "generic-1" via generic (1s)
+  [segments] finished: done after 9.8s, 2 answer(s), transcript source ui
+  [fragment] transcript panel opened (it starts empty; lines are read as the interview progresses)
+  [fragment] Q1 @7.4s: "Tell me about yourself and your background in software testing." -> matched "q1" (100%)
+  [fragment]    answered with "q1" via matched (1s)
+  [fragment] finished: done after 9.3s, 1 answer(s), transcript source ui
+  [selection] transcript panel opened (it starts empty; lines are read as the interview progresses)
+  [selection] Q1 @2.3s: "What is your notice period?" -> intent "notice" (100%)
+  [selection]    answered with "notice" via intent (1s)
+  [selection] Q2 @6.1s: "What is your notice period?" -> reuse "notice" (100%)
+  [selection]    answered with "notice" via reuse (1s)
+  [selection] Q3 @9.8s: "What is your notice period?" -> intent "as-mentioned" (100%)
+  [selection]    answered with "as-mentioned" via intent (1s)
+  [selection] Q4 @13.5s: "Could you explain what causes unstable Playwright tests in your experience?" -> matched "flaky" (100%)
+  [selection]    answered with "flaky" via matched (1s)
+  [selection] Q5 @17.4s: "How do you handle waits and retries in your tests?" -> intent "wait-strategies" (100%)
+  [selection]    answered with "wait-strategies" via intent (1s)
+  [selection] Q6 @21.1s: "What is your favourite programming language and why?" -> generic "generic-1" (0%)
+  [selection]    answered with "generic-1" via generic (1s)
+  [selection] Q7 @24.9s: "Describe a time you collaborated with developers on a release." -> matched "team" (100%)
+  [selection]    answered with "team" via matched (1s)
+  [selection] reminder detected; not answering: "Just a reminder, we are nearing the end of the interview with approximately 5 minutes rema"
+  [selection] Q8 @29.1s: "Hmm?" -> intent "hmm" (100%)
+  [selection]    answered with "hmm" via intent (1s)
+  [selection] Q9 @32.8s: "What is your greatest strength?" -> intent "strength" (100%)
+  [selection]    answered with "strength" via intent (1s)
+  [selection] Q10 @36.6s: "What is your favourite database and why?" -> generic "generic-2" (0%)
+  [selection]    answered with "generic-2" via generic (1s)
+  [selection] interview outro recovered from transcript: "Thanks so much for your time today! That's all I had on my end."
+  [selection] finished: done after 39s, 10 answer(s), transcript source ui
+  [bubble] transcript panel opened (it starts empty; lines are read as the interview progresses)
+  [bubble] prelude: "How are you today?" -> test-q1.wav
+  [bubble] Q1 @6.1s: "What is your notice period?" -> intent "notice" (100%)
+  [bubble]    answered with "notice" via intent (1s)
+  [bubble] finished: done after 7.9s, 1 answer(s), transcript source ui
+  [noCandidate] transcript panel opened (it starts empty; lines are read as the interview progresses)
+  [noCandidate] Q1 @2.3s: "What is your notice period?" -> intent "notice" (100%)
+  [noCandidate]    answered with "notice" via intent (1s)
+  [noCandidate] finished: done after 4.1s, 1 answer(s), transcript source none
+
+== good -> PASS   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\good\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 16s.
+  [pass] Every expected main question was asked, as configured: All 4 main questions covered; 0 follow-up(s) seen (informational).
+  [pass] No unexpected questions: None.
+  [pass] Recorded answers match what the bot said: 4 of 4 answers transcribed within tolerance.
+  [pass] Every expected main question received an answer: 4 of 4 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [info] Answers matched their questions (not positional): 3 answer(s) were selected by intent keywords (informational).
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 3.3s, p95 3.3s, max 3.3s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== bad -> FAIL   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\bad\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 12.1s.
+  [fail] Every expected main question was asked, as configured: 2 of 4 main question(s) missing or not covered: Q3 (q3), Q4 (q4).
+  [pass] No unexpected questions: unknown 0, dynamic 1 (warn above 6), follow-up 0, reminder 0, outro 0, rephrased 0.
+  [fail] Recorded answers match what the bot said: 1 of 3 answers transcribed within tolerance.
+  [fail] Every expected main question received an answer: 2 of 4 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [warn] Answers matched their questions (not positional): 1 generic, 0 reuse, 0 positional answer(s); 1 intent match(es).
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 3.2s, p95 3.3s, max 3.3s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== acks -> PASS   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\acks\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 17.5s.
+  [pass] Every expected main question was asked, as configured: All 4 main questions covered; 0 follow-up(s) seen (informational).
+  [pass] No unexpected questions: None.
+  [pass] Recorded answers match what the bot said: 4 of 4 answers transcribed within tolerance.
+  [pass] Every expected main question received an answer: 4 of 4 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [info] Answers matched their questions (not positional): 3 answer(s) were selected by intent keywords (informational).
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 3.7s, p95 3.9s, max 3.9s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== selection -> FAIL   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\selection\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 39s.
+  [fail] Every expected main question was asked, as configured: 1 of 5 main question(s) missing or not covered: Q2 (flaky).
+  [pass] No unexpected questions: unknown 0, dynamic 5 (warn above 6), follow-up 0, reminder 0, outro 0, rephrased 0.
+  [warn] Recorded answers match what the bot said: 10 of 10 answers transcribed within tolerance.
+  [pass] Every expected main question received an answer: 5 of 5 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [warn] Answers matched their questions (not positional): 2 generic, 1 reuse, 0 positional answer(s); 5 intent match(es).
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 3.1s, p95 3.6s, max 3.6s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== bubble -> FAIL   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\bubble\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 7.9s.
+  [fail] Every expected main question was asked, as configured: 4 of 5 main question(s) missing or not covered: Q2 (flaky), Q3 (team), Q4 (hmm), Q5 (strength).
+  [pass] No unexpected questions: None.
+  [fail] Recorded answers match what the bot said: 0 of 1 answers transcribed within tolerance.
+  [fail] Every expected main question received an answer: 2 of 5 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [info] Answers matched their questions (not positional): 1 answer(s) were selected by intent keywords (informational).
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 0.8s, p95 0.8s, max 0.8s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== noCandidate -> FAIL   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\noCandidate\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 4.1s.
+  [fail] Every expected main question was asked, as configured: 4 of 5 main question(s) missing or not covered: Q2 (flaky), Q3 (team), Q4 (hmm), Q5 (strength).
+  [pass] No unexpected questions: None.
+  [skip] Recorded answers match what the bot said: No candidate transcript source. Answer fidelity was NOT checked.
+  [fail] Every expected main question received an answer: 2 of 5 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [info] Answers matched their questions (not positional): 1 answer(s) were selected by intent keywords (informational).
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 0.8s, p95 0.8s, max 0.8s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== noTranscript -> INCONCLUSIVE   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\noTranscript\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 120s.
+  [pass] Every expected main question was asked, as configured: All 4 main questions covered; 0 follow-up(s) seen (informational).
+  [pass] No unexpected questions: None.
+  [skip] Recorded answers match what the bot said: No candidate transcript source. Answer fidelity was NOT checked.
+  [pass] Every expected main question received an answer: 4 of 4 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [skip] Answers matched their questions (not positional): Answer source was not recorded in this run.
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 3s, p95 3s, max 3s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== merged -> WARN   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\merged\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 120s.
+  [warn] Every expected main question was asked, as configured: All 4 main questions covered; 1 with warnings; 1 follow-up(s) seen (informational).
+  [pass] No unexpected questions: None.
+  [pass] Recorded answers match what the bot said: 4 of 4 answers transcribed within tolerance.
+  [pass] Every expected main question received an answer: 4 of 4 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [skip] Answers matched their questions (not positional): Answer source was not recorded in this run.
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 3s, p95 3s, max 3s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== outOfOrder -> WARN   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\outOfOrder\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 120s.
+  [warn] Every expected main question was asked, as configured: All 4 main questions covered; 1 with warnings; 0 follow-up(s) seen (informational).
+  [pass] No unexpected questions: None.
+  [pass] Recorded answers match what the bot said: 4 of 4 answers transcribed within tolerance.
+  [pass] Every expected main question received an answer: 4 of 4 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [skip] Answers matched their questions (not positional): Answer source was not recorded in this run.
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 3s, p95 3s, max 3s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== duplicate -> WARN   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\duplicate\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 120s.
+  [pass] Every expected main question was asked, as configured: All 4 main questions covered; 0 follow-up(s) seen (informational).
+  [pass] No unexpected questions: None.
+  [pass] Recorded answers match what the bot said: 4 of 4 answers transcribed within tolerance.
+  [pass] Every expected main question received an answer: 4 of 4 main questions
+  [warn] No scripted answer was spoken more than once: q1 spoken 2 times (turns 1, 2).
+  [skip] Answers matched their questions (not positional): Answer source was not recorded in this run.
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 3s, p95 3s, max 3s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== reminder -> PASS   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\reminder\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 120s.
+  [pass] Every expected main question was asked, as configured: All 4 main questions covered; 0 follow-up(s) seen (informational).
+  [pass] No unexpected questions: unknown 0, dynamic 0 (warn above 6), follow-up 0, reminder 1, outro 0, rephrased 0.
+  [pass] Recorded answers match what the bot said: 4 of 4 answers transcribed within tolerance.
+  [pass] Every expected main question received an answer: 4 of 4 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [skip] Answers matched their questions (not positional): Answer source was not recorded in this run.
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 3s, p95 3s, max 3s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== relevanceInfo -> PASS   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\relevanceInfo\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 120s.
+  [pass] Every expected main question was asked, as configured: All 4 main questions covered; 0 follow-up(s) seen (informational).
+  [pass] No unexpected questions: None.
+  [pass] Recorded answers match what the bot said: 4 of 4 answers transcribed within tolerance.
+  [pass] Every expected main question received an answer: 4 of 4 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [info] Answers matched their questions (not positional): 4 answer(s) were selected by intent keywords (informational).
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 3s, p95 3s, max 3s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== relevanceWarn -> WARN   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\relevanceWarn\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 120s.
+  [pass] Every expected main question was asked, as configured: All 4 main questions covered; 0 follow-up(s) seen (informational).
+  [pass] No unexpected questions: None.
+  [pass] Recorded answers match what the bot said: 4 of 4 answers transcribed within tolerance.
+  [pass] Every expected main question received an answer: 4 of 4 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [warn] Answers matched their questions (not positional): 1 generic, 1 reuse, 0 positional answer(s); 0 intent match(es).
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 3s, p95 3s, max 3s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+
+== duplicateReuse -> WARN   (C:\Users\Admin\Downloads\hellonova-webrtc-perf-sample\reports\selftest-bot\duplicateReuse\interview-report.html)
+  [pass] Interview ran to completion: Ended: done after 120s.
+  [pass] Every expected main question was asked, as configured: All 4 main questions covered; 0 follow-up(s) seen (informational).
+  [pass] No unexpected questions: None.
+  [pass] Recorded answers match what the bot said: 4 of 4 answers transcribed within tolerance.
+  [pass] Every expected main question received an answer: 4 of 4 main questions
+  [pass] No scripted answer was spoken more than once: No scripted answer was spoken more than once.
+  [warn] Answers matched their questions (not positional): 0 generic, 1 reuse, 0 positional answer(s); 0 intent match(es).
+  [pass] AI moves on promptly after an answer: text-based measurement; p50 3s, p95 3s, max 3s (warn above 8s).
+  [skip] Stored/processed result check: Not wired yet (cfg.fetchStoredResult). Only the on-screen transcript was verified.
+  ok   length budget
+  ok   good PASS
+  ok   bad FAIL
+  ok   bad questions FAIL
+  ok   bad answers FAIL
+  ok   bad coverage FAIL
+  ok   acknowledgements ignored (not answered)
+  ok   segmented long message captured whole (one turn)
+  ok   short incomplete fragment is not answered
+  ok   no-transcript answers SKIP
+  ok   no-transcript verdict INCONCLUSIVE
+  ok   merged question WARN (not FAIL)
+  ok   out-of-order warns Q2
+  ok   out-of-order does not blame Q3
+  ok   out-of-order note names both
+  ok   duplicate-answers WARN
+  ok   duplicate-answers ignores reuse/prelude
+  ok   reminder extra PASS
+  ok   reminder classified
+  ok   relevance SKIP when no answerSource
+  ok   relevance info on intent
+  ok   relevance WARN on generic/reuse
+  ok   paraphrased question -> right scripted answer
+  ok   wait/retry -> wait-strategies
+  ok   unknown question -> generic
+  ok   re-ask -> reuse
+  ok   second re-ask -> as-mentioned
+  ok   different question never reuses
+  ok   reminder not answered
+  ok   re-ask regex: bare "again" not matched
+  ok   12-message interview processed
+  ok   bubble removal ends a turn
+  ok   prelude recorded
+  ok   one-word AI reply
+  ok   split candidate lines joined
+  ok   transcriptSource ui with candidate lines
+  ok   transcriptSource none without candidate lines
+  ok   asked entries keep raw text
+  ok   cleanQuestion strips em-dash preamble
+  ok   cleanQuestion keeps a multi-sentence question
+  ok   cleanQuestion strips an And connector
+  ok   cleanQuestion keeps the intro prelude
+  ok   cleanQuestion strips a comma lead-in
+
+BOT SELFTEST OK: passes a correct interview, ignores acknowledgements, catches wrong/missing question and a garbled answer, selects answers by meaning, and covers re-asks, reminders, transcript capture, no-transcript, merged, out-of-order and duplicate cases.
