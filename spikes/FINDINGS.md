@@ -137,9 +137,9 @@ Notes:
 - The first live run concatenated the two prelude answers with the job answer, so the initial
   all-lines WER was 0.73. Isolating the new candidate lines gives WER **0.04**.
   `spikes/live-probe.js` now waits for a new candidate line and saves the transcript lines.
-- The site tolerated the delay: **6-8 s is safe**. The exact idle-prompt threshold is still unknown;
-  a longer deliberate wait (e.g., 15 s) would be needed to find it, and that was not worth risking
-  the invite.
+- This is a lower bound, not a measured threshold: the probe tolerated roughly 10 s of silence on
+  one question. The exact idle-prompt threshold remains **unknown**; a longer deliberate wait
+  (e.g., 15 s) would be needed to find it, and that was not worth risking the invite.
 - `transcriptSource` is `ui` with candidate lines, so the evaluator can see what the interviewer
   heard.
 
@@ -158,10 +158,10 @@ Confirmed available: `POST https://openrouter.ai/api/v1/audio/speech` with 44 sp
 
 ## Risks / assumptions to confirm
 
-1. Live tolerance of 6-8 s think time (LLM + TTS) is **verified**: the site tolerated roughly 10 s of silence with no idle prompt. The exact idle-prompt threshold is still unknown; a longer deliberate wait (15 s+) would be needed to find it.
+1. The live probe is a **single data point**: one question tolerated roughly 10 s of silence with no idle prompt. This is a lower bound, not a measured idle-prompt threshold. The threshold remains unknown; a longer deliberate wait (15 s+) would be needed to find it.
 2. Edge TTS sends answer text to Microsoft's online service. Persona text will also go to OpenRouter and the chosen model's provider. This must be documented in the README.
 3. Python/edge-tts was installed on this machine. CI/another machine needs the same, or the pluggable TTS fallback.
-4. The exact idle-prompt threshold remains unknown, but 6-8 s is safe.
+4. The exact idle-prompt threshold remains unknown. Phase 1 uses a configurable hard budget (default 9 s) rather than claiming a measured threshold.
 
 ## Environment changes
 

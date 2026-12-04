@@ -64,6 +64,14 @@ separated parts:
 
 `wer` is meaningful only for `"heard"` turns.
 
+### Clock and capture lag
+
+`t` is the platform transcript clock, in seconds. The candidate UI commits a finished AI bubble
+about **2 seconds** after the AI stops speaking, so a turn's `t` can be ~2 s later than the real
+event. This is a producer-side measurement limit, not a schema error. Consumers that check reminder
+timing must use a tolerance of at least 2 s (recommended 3 s). The producer never mixes the
+transcript clock with the bot's internal run clock.
+
 ### `kind` values
 
 | Kind | Speaker | Meaning |
@@ -174,6 +182,9 @@ The file must never contain:
 
 The producer writes only `new URL(url).origin` in metadata, never the invite URL. The evaluator is
 blind to the persona: it sees only this conversation file and the interviewer's own prompt.
+
+`candidate-log.json` is a separate internal tuning file, not evaluator input. It may contain the
+persona `id`, model, and per-turn latency, but never the persona name or the invite URL/token.
 
 ## Example
 

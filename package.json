@@ -7,6 +7,7 @@
     "perf": "playwright test",
     "perf:headed": "playwright test --headed",
     "selftest:bot": "node scripts/selftest-bot.js",
+    "selftest:persona": "node scripts/selftest-persona.js",
     "contract:selftest": "node scripts/selftest-contract.js",
     "eval:contract:test": "node scripts/run-python.js -m unittest discover -s eval/tests -p \"test_*.py\" -v",
     "discover": "node scripts/discover.js",

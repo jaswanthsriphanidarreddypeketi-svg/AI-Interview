@@ -12,6 +12,7 @@ const { verifyRun } = require('../src/qa/verify');
 const { analyze } = require('../src/analysis/analyze');
 const { writeReport } = require('../src/report/html');
 const { writeQaReport } = require('../src/report/qa-report');
+const { createPersonaAgent, loadPersona, buildConversation, writeConversation, writeCandidateLog } = require('../src/persona');
 const cfg = require('../src/config/interview.config');
 
 const URL_ = process.env.INTERVIEW_URL;
@@ -23,6 +24,19 @@ test('bot candidate completes the AI interview and answers are verified', async 
   test.skip(!fs.existsSync(SCRIPT), `Create ${SCRIPT} (copy interview-script.example.json) and generate the answer audio.`);
   const script = JSON.parse(fs.readFileSync(SCRIPT, 'utf8'));
   const answersDir = path.resolve(process.env.ANSWERS_DIR || 'fixtures/answers');
+
+  // Opt-in only. With PERSONA_ENABLED unset the bot path and reports are unchanged.
+  const personaEnabled = process.env.PERSONA_ENABLED === '1';
+  const personaReplay = process.env.PERSONA_REPLAY === '1';
+  if (personaEnabled && !personaReplay && !process.env.OPENROUTER_API_KEY) {
+    test.skip(true, 'PERSONA_ENABLED=1 needs OPENROUTER_API_KEY (or PERSONA_REPLAY=1 with a populated cache).');
+  }
+  let personaAgent = null;
+  if (personaEnabled) {
+    const persona = loadPersona(process.env.PERSONA_FILE || process.env.PERSONA_ID || 'riley-chen');
+    personaAgent = createPersonaAgent({ persona, replay: personaReplay, log: (m) => console.log(`[persona] ${m}`) });
+    console.log(`[persona] id=${persona.id} model=${personaAgent.meta().model} replay=${personaReplay}`);
+  }
 
   const context = await browser.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 1280, height: 720 } });
   await context.addInitScript({ content: FULLSCREEN_SHIM }); // the site waits for fullscreen before joining
@@ -48,6 +62,7 @@ test('bot candidate completes the AI interview and answers are verified', async 
   const sampler = startSampler(page, 5000);
   const run = await runInterviewBot(page, cfg, script, {
     answersDir, screenshot: (n) => page.screenshot({ path: testInfo.outputPath(`${n}.png`) }).catch(() => {}),
+    ...(personaAgent ? { persona: personaAgent } : {}),
   });
 
   let stored = null;
@@ -60,13 +75,32 @@ test('bot candidate completes the AI interview and answers are verified', async 
 
   const dir = path.join(process.cwd(), 'reports', `interview-${new Date().toISOString().replace(/[:.]/g, '-')}`);
   const origin = new URL(URL_).origin; // never write the invite token
+  let personaFiles = null;
+  if (personaAgent) {
+    const personaMeta = personaAgent.meta();
+    personaFiles = {
+      conversation: writeConversation(path.join(dir, 'conversation.json'), buildConversation({ run, script, cfg })),
+      candidateLog: writeCandidateLog(path.join(dir, 'candidate-log.json'), {
+        run,
+        personaId: personaMeta.id,
+        model: personaMeta.model,
+        softMs: personaMeta.softMs,
+        hardMs: personaMeta.hardMs,
+        replay: personaMeta.replay,
+        origin,
+        startedAt: new Date(started).toISOString(),
+      }),
+    };
+    console.log(`Persona conversation: ${personaFiles.conversation}`);
+    console.log(`Persona log:          ${personaFiles.candidateLog}`);
+  }
   const perf = analyze(samples.length > 1 ? samples : [{ t: 0, pcs: [] }, { t: 1, pcs: [] }], final, { connectedWithinMs }, { expect: { videoOut: false } });
   writeReport(dir, [{ candidate: 'bot-candidate', analysis: perf, final, browser: version, origin }], { title: 'WebRTC health during the interview', durationSec: run.durationSec });
   fs.renameSync(path.join(dir, 'report.html'), path.join(dir, 'webrtc-report.html'));
   const result = verifyRun({ expected: script.items, run, stored, thresholds: cfg.thresholds, cfg });
   const file = writeQaReport(dir, {
     run, result, expected: script.items,
-    meta: { origin, perfReport: 'webrtc-report.html', script, scriptPath: SCRIPT, thresholds: cfg.thresholds },
+    meta: { origin, perfReport: 'webrtc-report.html', script, scriptPath: SCRIPT, thresholds: cfg.thresholds, ...(personaAgent ? { persona: personaAgent.meta() } : {}) },
   });
   await testInfo.attach('interview-report', { path: file, contentType: 'text/html' });
   console.log(`\nVerdict: ${result.verdict.toUpperCase()}\nReport:  ${file}`);

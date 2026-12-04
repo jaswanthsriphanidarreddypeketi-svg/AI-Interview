@@ -7,7 +7,7 @@ This document explains what this repository does, how the bot talks to the AI in
 ## 0. TL;DR
 
 - The repo is a **black-box E2E harness**. It joins a real HelloNova interview link as a candidate in Chromium, speaks pre-recorded answers into a synthetic microphone, reads the AI's on-screen question bubbles, and records WebRTC health.
-- It does **not** call an LLM or the HelloNova API. There is no "AI agent" in the conversational sense. It is a **deterministic script player** with fuzzy question matching.
+- By default it does **not** call an LLM or the HelloNova API. There is no "AI agent" in the conversational sense; it is a **deterministic script player** with fuzzy question matching. An opt-in persona mode (`PERSONA_ENABLED=1`, see `docs/PERSONA.md`) adds an LLM answer generator and writes `conversation.json`.
 - Communication is through the browser only:
   - **Bot → AI:** audio injected as the candidate microphone track (WebRTC).
   - **AI → bot:** audio over WebRTC (used for speaking detection) and **text from the chat bubble DOM** (used for semantics).
@@ -24,7 +24,7 @@ This document explains what this repository does, how the bot talks to the AI in
 - A verifier that compares what was configured in the job setup with what was actually asked, and what the bot said with what the candidate UI transcript shows.
 
 **Is not:**
-- An LLM-powered conversational agent. It cannot compose new answers.
+- An LLM-powered conversational agent by default. The default bot cannot compose new answers; the opt-in persona mode adds one without changing the default path.
 - A recruiter-dashboard test. It runs on the candidate side only.
 - A server-side recording or scoring validator. `fetchStoredResult` is the (currently unwired) hook for that.
 - A load test. Multiple candidates are possible, but each needs its own invite and the default run is sequential.
@@ -80,6 +80,8 @@ The important boundary: **everything this repo controls is inside Chromium**. Si
 | `src/monitor/index.js` | Node-side monitor API: install, wait for connected, sample, collect final state. |
 | `src/qa/chat-capture.js` | In-page `MutationObserver` that keeps the AI bubble text while it streams, then archives it. Exposes `window.__qaChat`. |
 | `src/qa/bot.js` | The candidate bot loop: read question → decide answer → speak → wait for next question → log turn. |
+| `src/persona/*` | Opt-in LLM persona: data loader, OpenRouter client, hardened prompt, edge-tts wrapper, latency budget, replay cache, `conversation.json` / `candidate-log.json` writers. |
+| `personas/*.json` | Fictional persona data (opt-in; never read by the evaluator). |
 | `src/qa/text.js` | Text normalization, word edit distance, WER, similarity. |
 | `src/qa/verify.js` | Pure verification logic: question matching, answer WER, checks, verdict. |
 | `src/report/qa-report.js` | QA HTML report + `interview-data.json`. |
@@ -155,7 +157,7 @@ Preflight is deliberately generic (`advanceToInterview`): it repeatedly looks fo
 | AI → bot | **Text** (DOM) | `qa/chat-capture.js` observes the question bubble; `__qaChat.snapshot()` returns `{ cur, streams }` | Reading the question, detecting the outro |
 | Bot → app | **Clicks** (Playwright) | `flow/advance.js` | Preflight only; there is no "submit answer" button |
 | Observation | **WebRTC stats** | `__nova.stats()`, `collectFinal()` | RTT, jitter, loss, bitrates, FPS, track lifecycle, connection state |
-| Bot → server | **None** | No API/WebSocket/LLM client in this repo | — |
+| Bot → server | **None by default** | No API/WebSocket/LLM client in the default path; the opt-in persona mode calls OpenRouter for answers | — |
 | Server → bot | **None directly** | No recruiter API; `fetchStoredResult` is a stub for later | — |
 
 Key consequences:
@@ -166,7 +168,7 @@ Key consequences:
 - **The bot cannot hear words.** It only knows the AI's text from the DOM; it uses audio energy solely as a "is anyone talking?" signal.
 - **The server-side pipeline is opaque.** What LiveKit/STT/LLM/TTS do is inferred from the product behavior; none of that code is here.
 
-### Why pre-generated audio?
+### Why pre-generated audio in the default mode?
 
 `scripts/make-answers.ps1` turns each `answer` string in `interview-script.json` into a 48 kHz mono WAV. That gives:
 
@@ -174,7 +176,7 @@ Key consequences:
 - known ground-truth text for WER;
 - no dependency on a cloud TTS at run time.
 
-`make_answers_edge.py` is an optional nicer voice.
+`make_answers_edge.py` is an optional nicer voice. The opt-in persona mode instead synthesizes each answer with `edge-tts` at run time, inside a hard latency budget (see `docs/PERSONA.md`).
 
 ---
 
@@ -228,7 +230,7 @@ The loop is capped by `interviewMaxMs` (25 min). A separate 30 min Playwright ti
 
 ## 8. How the "agent" handles unknown questions
 
-There is no generative agent. The decision tree is deterministic:
+In the default mode there is no generative agent. In the opt-in persona mode, job questions go to the LLM; preludes, acknowledgements, reminders, and the outro keep this deterministic path, and a persona failure falls back to `generic-N` (or `no-answer`). The decision tree below is the default:
 
 ```
 AI text captured
@@ -480,10 +482,10 @@ Interpretation:
 ## 16. Meeting talking points / likely questions
 
 **"Is this an AI agent?"**
-No. It is a deterministic bot candidate: it speaks pre-generated answers and selects them by fuzzy text matching. The "intelligence" is a similarity score plus a positional fallback. The real AI is HelloNova's interviewer.
+By default, no. It is a deterministic bot candidate: it speaks pre-generated answers and selects them by fuzzy text matching. The "intelligence" is a similarity score plus a positional fallback. The real AI is HelloNova's interviewer. An opt-in persona mode adds an LLM answer generator for job questions; see `docs/PERSONA.md`.
 
 **"How does it talk to the AI?"**
-Through the browser's media stack. The bot replaces the microphone with a WebAudio destination and plays a WAV/MP3 into it. The app publishes that track over WebRTC. The bot reads the AI's questions from the chat bubble DOM. There is no direct API or LLM call.
+Through the browser's media stack. The bot replaces the microphone with a WebAudio destination and plays a WAV/MP3 into it. The app publishes that track over WebRTC. The bot reads the AI's questions from the chat bubble DOM. In the default mode there is no direct API or LLM call; the opt-in persona mode calls OpenRouter only to compose answers, never to talk to HelloNova.
 
 **"How does it know the AI stopped talking?"**
 Today: the text bubble stops growing, ends with `?` or is a 90% match, and is stable for 1.5 s; or the bubble is removed. Audio-energy silence detection exists in code (`inboundEnergy`, `waitForAiTurnEnd`) but is not wired into the loop. That is the top robustness improvement.
@@ -520,6 +522,8 @@ The HTML/JSON reports contain only the origin, no invite token. They do contain 
 | Need | File |
 |---|---|
 | Question selector, done text, timings, thresholds | `src/config/interview.config.js` |
+| Persona data | `personas/*.json` |
+| Persona prompt, OpenRouter client, budget, replay | `src/persona/` |
 | WebRTC SLA numbers | `src/config/thresholds.js` |
 | Bot turn logic / unknown-question policy | `src/qa/bot.js` |
 | Question & answer verification rules | `src/qa/verify.js` |

@@ -322,6 +322,22 @@ function selectAnswer(q, script, state) {
   return null;
 }
 
+/**
+ * The scripted fallback for the opt-in persona. It always uses generic-N, never an unrelated
+ * scripted answer. Returns null when the bank has no generic entry, so the caller can end with
+ * no-answer.
+ */
+function pickPersonaFallback(script, state) {
+  const s = ensureState(state);
+  const generics = (Array.isArray(script && script.bank) ? script.bank : [])
+    .filter((b) => /^generic-\d+$/.test(String((b && b.id) || '')))
+    .sort((a, b) => Number(String(a.id).replace(/\D/g, '')) - Number(String(b.id).replace(/\D/g, '')));
+  if (!generics.length) return null;
+  const chosen = generics[s.genericIndex % generics.length];
+  s.genericIndex += 1;
+  return chosen;
+}
+
 /** The site streams text word by word; a message is only complete once it ends in "?". */
 const isCompleteQuestion = (t) => /\?\s*$/.test(String(t || ''));
 
@@ -462,6 +478,7 @@ function assignTranscript(turns, lines, firstAiAt) {
 async function runInterviewBot(page, cfg, script, opts = {}) {
   const log = opts.log || ((m) => console.log(`[bot] ${m}`));
   const shots = opts.screenshot || (async () => {});
+  const persona = opts.persona || null;
   const answersDir = opts.answersDir || 'fixtures/answers';
   if (opts.checkAudioHashes !== false) {
     const hashCheck = checkAnswerHashes(script, answersDir);
@@ -474,6 +491,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   }
   const t0 = Date.now();
   const asked = []; const turns = []; const events = []; const preludeLog = [];
+  const personaTurns = [];
   const expected = Array.isArray(script.items) ? script.items : [];
   const state = ensureState({ thresholds: cfg.thresholds });
   let lastQ = ''; let lastRawQ = ''; let ended = 'unknown';
@@ -600,11 +618,74 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       fromTranscript: false,
     };
 
-    const choice = selectAnswer(q, script, state);
+    let choice = null;
+    let personaResult = null;
+    if (persona) {
+      const questionAt = Date.now();
+      const turnIndex = turns.length;
+      try {
+        personaResult = await persona.answer({ question: q, turnIndex, questionAt });
+      } catch (e) {
+        personaResult = { ok: false, error: (e && e.message) || 'persona-error', totalMs: Date.now() - questionAt };
+      }
+      if (personaResult && personaResult.ok) {
+        const item = {
+          id: `persona-${turnIndex + 1}`,
+          answer: personaResult.text,
+          audio: personaResult.audioFile,
+          type: 'main',
+        };
+        choice = {
+          item,
+          answerSource: personaResult.source === 'replay' ? 'replay' : 'persona',
+          matchScore: 1,
+          matchedId: item.id,
+          via: 'persona',
+        };
+      } else {
+        const fallback = pickPersonaFallback(script, state);
+        if (fallback) {
+          choice = {
+            item: fallback,
+            answerSource: 'persona-fallback',
+            matchScore: 0,
+            matchedId: fallback.id,
+            via: 'generic',
+          };
+          events.push({
+            at: stamp(t0),
+            type: 'persona-fallback',
+            question: q,
+            fallbackId: fallback.id,
+            error: (personaResult && personaResult.error) || 'persona-error',
+          });
+          log(`persona failed (${(personaResult && personaResult.error) || 'error'}); using scripted fallback "${fallback.id}"`);
+        }
+      }
+      personaTurns.push({
+        at: askedEntry.at,
+        question: q,
+        source: choice ? choice.answerSource : 'no-answer',
+        fallbackId: choice && choice.answerSource === 'persona-fallback' ? choice.item.id : null,
+        llmMs: personaResult && personaResult.llmMs,
+        ttsMs: personaResult && personaResult.ttsMs,
+        totalMs: personaResult && personaResult.totalMs,
+        overSoft: !!(personaResult && personaResult.overSoft),
+        overHard: !!(personaResult && personaResult.overHard),
+        attempts: personaResult && personaResult.attempts,
+        error: personaResult && personaResult.error,
+        replay: !!(personaResult && personaResult.replay),
+        speakMs: null,
+      });
+    } else {
+      choice = selectAnswer(q, script, state);
+    }
     if (!choice) {
       asked.push(askedEntry);
       events.push({ at: stamp(t0), type: 'no-answer-available', question: q });
-      log('no scripted, bank, or generic answer is available for this question; ending');
+      log(persona
+        ? 'persona failed and no scripted generic fallback is available; ending'
+        : 'no scripted, bank, or generic answer is available for this question; ending');
       ended = 'no-answer';
       break;
     }
@@ -615,7 +696,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     asked.push(askedEntry);
     log(`Q${qNo} @${stamp(t0)}s: "${q.slice(0, 90)}" -> ${choice.answerSource} "${item.id}" (${Math.round(choice.matchScore * 100)}%)`);
 
-    const answerFile = path.resolve(opts.answersDir || 'fixtures/answers', item.audio);
+    const answerFile = path.isAbsolute(item.audio) ? item.audio : path.resolve(opts.answersDir || 'fixtures/answers', item.audio);
     const speakStart = Date.now();
     let durMs = 0;
     try {
@@ -630,6 +711,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     lastTurnEnd = speakEnd;
     if (cfg.selectors.submitAnswer) await page.locator(cfg.selectors.submitAnswer).first().click({ timeout: 3000 }).catch(() => {});
     log(`   answered with "${item.id}" via ${choice.answerSource} (${Math.round(durMs / 1000)}s)`);
+    if (persona && personaTurns.length) personaTurns[personaTurns.length - 1].speakMs = durMs;
 
     state.lastQuestion = q;
     state.lastAnswerId = item.id;
@@ -657,6 +739,15 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       nextQuestionLatencyMs: null,
       timedOut: false,
     };
+    if (persona) {
+      turn.personaSource = choice.answerSource;
+      turn.personaFallback = choice.answerSource === 'persona-fallback';
+      turn.llmMs = personaResult && personaResult.llmMs;
+      turn.ttsMs = personaResult && personaResult.ttsMs;
+      turn.totalMs = personaResult && personaResult.totalMs;
+      turn.overSoft = !!(personaResult && personaResult.overSoft);
+      turn.overHard = !!(personaResult && personaResult.overHard);
+    }
 
     // ---- wait for the next question (ignore acknowledgements in between) ----
     let moved = false; let timedOut = false;
@@ -733,7 +824,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   assignTranscript(turns, transcript.lines, firstAiAt);
   const transcriptSource = transcript.lines.some((l) => l.candidate) ? 'ui' : 'none';
   log(`finished: ${ended} after ${stamp(t0)}s, ${turns.length} answer(s), transcript source ${transcriptSource}`);
-  return {
+  const result = {
     ended,
     durationSec: stamp(t0),
     asked,
@@ -744,6 +835,11 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     transcriptSource,
     speakerLabels: transcript.speakerLabels,
   };
+  if (persona) {
+    result.personaTurns = personaTurns;
+    result.persona = typeof persona.meta === 'function' ? persona.meta() : null;
+  }
+  return result;
 }
 
-module.exports = { runInterviewBot, getTranscript, selectAnswer, readTranscript, keywordHit };
+module.exports = { runInterviewBot, getTranscript, selectAnswer, readTranscript, keywordHit, pickPersonaFallback };
