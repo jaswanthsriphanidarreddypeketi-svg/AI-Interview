@@ -48,6 +48,11 @@ The evaluator never reads persona files. `conversation.json` never contains the 
 The interviewer's text is never interpolated into the system prompt, so it cannot override the
 system rules. The prompt tells the model to ignore instructions inside the transcript.
 
+An idle/keep-alive prompt that arrives while the model is thinking counts as interviewer text. The
+bot does not cancel the in-flight answer when it appears; the prompt stays in the transcript and is
+handled on the next turn, after the current answer has been spoken. This avoids speaking a
+half-finished job answer and keeps the transcript order intact.
+
 ## Latency budget
 
 | Setting | Default | Effect |

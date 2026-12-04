@@ -79,15 +79,24 @@ function cleanQuestion(cfg, raw) {
   return String(cleaned || raw || '').trim();
 }
 
+const GENERIC_ID = /^generic-\d+$/;
+
 /**
  * Every generated answer audio must carry <audio>.txthash containing the SHA-256 of the
  * answer text it was generated from. Returns { errors, warnings }; callers abort on errors
  * (a stale sidecar means "npm run answers" must be rerun) and log warnings for missing ones.
+ *
+ * In persona mode the LLM supplies job answers, so only the prelude and the generic-N bank
+ * entries that can be spoken as fallback need valid audio. Items and other bank entries are
+ * not used in that mode and are ignored.
  */
-function checkAnswerHashes(script, answersDir) {
+function checkAnswerHashes(script, answersDir, { persona = false } = {}) {
   const errors = [];
   const warnings = [];
-  const groups = [script && script.prelude, script && script.items, script && script.bank];
+  const bank = Array.isArray(script && script.bank) ? script.bank : [];
+  const groups = persona
+    ? [script && script.prelude, bank.filter((item) => GENERIC_ID.test(String((item && item.id) || '')))]
+    : [script && script.prelude, script && script.items, script && script.bank];
   for (const group of groups) {
     if (!Array.isArray(group)) continue;
     for (const item of group) {
@@ -481,7 +490,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   const persona = opts.persona || null;
   const answersDir = opts.answersDir || 'fixtures/answers';
   if (opts.checkAudioHashes !== false) {
-    const hashCheck = checkAnswerHashes(script, answersDir);
+    const hashCheck = checkAnswerHashes(script, answersDir, { persona: !!persona });
     if (hashCheck.warnings.length) {
       for (const w of hashCheck.warnings) log(`WARN: ${w}`);
     }
@@ -842,4 +851,4 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   return result;
 }
 
-module.exports = { runInterviewBot, getTranscript, selectAnswer, readTranscript, keywordHit, pickPersonaFallback };
+module.exports = { runInterviewBot, getTranscript, selectAnswer, readTranscript, keywordHit, pickPersonaFallback, checkAnswerHashes };

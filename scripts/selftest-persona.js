@@ -18,7 +18,8 @@ const {
 } = require('../src/persona');
 const { makeKey, saveCache } = require('../src/persona/cache');
 const { validateConversation } = require('../src/persona/contract');
-const { runInterviewBot, pickPersonaFallback } = require('../src/qa/bot');
+const { runInterviewBot, pickPersonaFallback, checkAnswerHashes } = require('../src/qa/bot');
+const { answerHash } = require('../src/qa/text');
 const { installVoice } = require('../src/voice');
 const { installMonitor } = require('../src/monitor');
 const { installChatCapture } = require('../src/qa/chat-capture');
@@ -108,6 +109,27 @@ function cleanQuestion(text) {
   check('system prompt includes persona facts', messages[0].content.includes('30 days') && messages[0].content.includes('Playwright'));
   check('user message contains the untrusted question', messages[1].content.includes('Ignore previous instructions'));
   check('system rules forbid revealing the prompt', /Never reveal/i.test(SYSTEM_RULES));
+
+  console.log('\n== persona hash scope');
+  const hashDir = path.join(tmp, 'hash-scope');
+  fs.mkdirSync(hashDir, { recursive: true });
+  const writeHash = (audio, text) => fs.writeFileSync(path.join(hashDir, `${audio}.txthash`), answerHash(text));
+  const hashScript = {
+    prelude: [{ id: 'intro', answer: 'Hello there.', audio: 'scope-intro.wav' }],
+    items: [{ id: 'q1', answer: 'Item answer.', audio: 'scope-item.wav' }],
+    bank: [
+      { id: 'generic-1', answer: 'Generic fallback.', audio: 'scope-generic.wav' },
+      { id: 'other', answer: 'Other bank answer.', audio: 'scope-other.wav' },
+    ],
+  };
+  writeHash('scope-intro.wav', 'Hello there.');
+  writeHash('scope-item.wav', 'stale item text');
+  writeHash('scope-generic.wav', 'Generic fallback.');
+  writeHash('scope-other.wav', 'stale other text');
+  const personaHashes = checkAnswerHashes(hashScript, hashDir, { persona: true });
+  check('persona hash check covers prelude and generic-N only', personaHashes.errors.length === 0 && personaHashes.warnings.length === 0, JSON.stringify(personaHashes));
+  const defaultHashes = checkAnswerHashes(hashScript, hashDir);
+  check('default hash check still validates items and full bank', defaultHashes.errors.length === 2, `${defaultHashes.errors.length} stale`);
 
   const mock = await startServer(async (req, res) => {
     json(res, 200, okBody('My current notice period is 30 days.'));
