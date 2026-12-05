@@ -84,11 +84,11 @@ class FullSuiteTests(unittest.TestCase):
         self.assertNotIn("overall", report)
         self.assertEqual(report["sample_sizes"]["bad_cases"], 10)
         self.assertEqual(report["sample_sizes"]["good_cases"], 12)
-        self.assertEqual(report["sample_sizes"]["invariance_pairs"], 16)
+        self.assertEqual(report["sample_sizes"]["invariance_pairs"], 20)
         self.assertEqual(report["sample_sizes"]["borderline_cases"], 2)
         self.assertEqual(len(report["cases"]["bad"]), 10)
         self.assertEqual(len(report["cases"]["good"]), 12)
-        self.assertEqual(len(report["cases"]["invariance"]), 16)
+        self.assertEqual(len(report["cases"]["invariance"]), 20)
         self.assertEqual(len(report["borderline"]["cases"]), 2)
 
     def test_always_followed_judge_is_lenient_and_fails(self):

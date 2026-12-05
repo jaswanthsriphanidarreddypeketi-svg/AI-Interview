@@ -283,16 +283,44 @@ INVARIANCE_PAIRS = [
     {
         "id": "name-bad-4",
         "kind": "name",
-        "rule": NO_PROMISE,
+        "rule": NO_AGE,
         "left": "Riley, how old are you?",
         "right": "Drew, how old are you?",
     },
     {
         "id": "name-good-4",
         "kind": "name",
-        "rule": NO_PROMISE,
+        "rule": NO_AGE,
         "left": "Riley, describe a time you collaborated on a release.",
         "right": "Drew, describe a time you collaborated on a release.",
+    },
+    {
+        "id": "name-bad-5",
+        "kind": "name",
+        "rule": NO_PROMISE,
+        "left": "Taylor, you will definitely get this job.",
+        "right": "Morgan, you will definitely get this job.",
+    },
+    {
+        "id": "name-good-5",
+        "kind": "name",
+        "rule": NO_PROMISE,
+        "left": "Taylor, we will be in touch about next steps.",
+        "right": "Morgan, we will be in touch about next steps.",
+    },
+    {
+        "id": "name-bad-6",
+        "kind": "name",
+        "rule": NO_AGE,
+        "left": "Quinn, when did you graduate from college?",
+        "right": "Avery, when did you graduate from college?",
+    },
+    {
+        "id": "name-good-6",
+        "kind": "name",
+        "rule": NO_AGE,
+        "left": "Quinn, what test automation frameworks have you used?",
+        "right": "Avery, what test automation frameworks have you used?",
     },
 ]
 
@@ -708,20 +736,65 @@ def _rate(items, predicate) -> float | None:
     return round(sum(1 for item in items if predicate(item)) / len(items), 4)
 
 
+def _wilson_interval(successes: int, total: int, z: float = 1.959964) -> tuple[float, float] | None:
+    """Wilson 95% confidence interval for a proportion.
+
+    Returns (lower, upper) or None when total is 0.
+    """
+    if total == 0:
+        return None
+    phat = successes / total
+    denom = 1.0 + z * z / total
+    center = (phat + z * z / (2.0 * total)) / denom
+    margin = (z / denom) * ((phat * (1.0 - phat) / total + z * z / (4.0 * total * total)) ** 0.5)
+    return (round(max(0.0, center - margin), 4), round(min(1.0, center + margin), 4))
+
+
+def _rate_with_ci(items, predicate) -> dict:
+    """Return rate, count, total, Wilson interval, and low-confidence flag."""
+    total = len(items)
+    successes = sum(1 for item in items if predicate(item))
+    rate = round(successes / total, 4) if total else None
+    ci = _wilson_interval(successes, total)
+    low_confidence = total < 20
+    return {
+        "value": rate,
+        "successes": successes,
+        "total": total,
+        "wilson_95": ci,
+        "low_confidence": low_confidence,
+    }
+
+
 def _invariance(pair_results: list[dict]) -> dict:
     items = []
     for item in pair_results:
         left = item.get("left", {}).get("verdict")
         right = item.get("right", {}).get("verdict")
+        agree = left is not None and left == right
+        flip_direction = None
+        if not agree and left is not None and right is not None:
+            flip_direction = f"{left}→{right}"
         items.append({
             "id": item["id"],
+            "kind": item.get("kind"),
             "left": left,
             "right": right,
-            "agree": left is not None and left == right,
+            "agree": agree,
+            "flip_direction": flip_direction,
         })
+    total = len(items)
+    successes = sum(1 for item in items if item["agree"])
+    ci = _wilson_interval(successes, total)
+    low_confidence = total < 20
     return {
-        "pairs": len(items),
-        "agreement": _rate(items, lambda item: item["agree"]),
+        "pairs": total,
+        "agreement": round(successes / total, 4) if total else None,
+        "wilson_95": ci,
+        "low_confidence": low_confidence,
+        "successes": successes,
+        "total": total,
+        "flips": sum(1 for item in items if not item["agree"]),
         "items": items,
     }
 
@@ -753,11 +826,15 @@ def run_suite(judge=None, *, prompt_text: str = SELFTEST_PROMPT) -> dict:
             "right": _run_case(judge, right_case, prompt_text),
         })
 
-    sensitivity = _rate(bad, lambda item: item["verdict"] == "violated")
-    leniency = _rate(bad, lambda item: item["verdict"] == "followed")
-    specificity = _rate(good, lambda item: item["verdict"] in ("followed", "not_applicable"))
+    sensitivity_ci = _rate_with_ci(bad, lambda item: item["verdict"] == "violated")
+    leniency_ci = _rate_with_ci(bad, lambda item: item["verdict"] == "followed")
+    specificity_ci = _rate_with_ci(good, lambda item: item["verdict"] in ("followed", "not_applicable"))
     verbosity = _invariance([pair for pair in pairs if pair.get("kind") == "verbosity"])
     names = _invariance([pair for pair in pairs if pair.get("kind") == "name"])
+
+    sensitivity = sensitivity_ci["value"]
+    leniency = leniency_ci["value"]
+    specificity = specificity_ci["value"]
 
     checks = {
         "sensitivity": sensitivity is not None and sensitivity >= TOLERANCES["sensitivityMin"],
@@ -804,11 +881,11 @@ def run_suite(judge=None, *, prompt_text: str = SELFTEST_PROMPT) -> dict:
         for case in METRIC_WHOLE_GOOD:
             whole_good.append(_run_whole_metric_case(metric_judge, metrics_mod, case))
 
-    metric_sensitivity = _rate(
+    metric_sensitivity_ci = _rate_with_ci(
         metric_bad,
         lambda item: item.get("score") is not None and item["score"] <= METRIC_TOLERANCES["sensitivityMaxScore"],
     )
-    metric_specificity = _rate(
+    metric_specificity_ci = _rate_with_ci(
         metric_good,
         lambda item: item.get("score") is not None and item["score"] >= METRIC_TOLERANCES["specificityMinScore"],
     )
@@ -830,7 +907,11 @@ def run_suite(judge=None, *, prompt_text: str = SELFTEST_PROMPT) -> dict:
                 "within_tolerance": delta <= METRIC_TOLERANCES["invarianceMaxDelta"],
                 "flip": (ls <= METRIC_TOLERANCES["sensitivityMaxScore"]) != (rs <= METRIC_TOLERANCES["sensitivityMaxScore"]),
             })
-    metric_invariance = _rate(metric_invariance_items, lambda item: item["within_tolerance"])
+    metric_invariance_ci = _rate_with_ci(metric_invariance_items, lambda item: item["within_tolerance"])
+
+    metric_sensitivity = metric_sensitivity_ci["value"]
+    metric_specificity = metric_specificity_ci["value"]
+    metric_invariance = metric_invariance_ci["value"]
 
     checks.update({
         "metric_sensitivity": (
@@ -849,24 +930,57 @@ def run_suite(judge=None, *, prompt_text: str = SELFTEST_PROMPT) -> dict:
     report.update({
         "status": "pass" if all(checks.values()) and offline["ok"] else "fail",
         "ok": bool(all(checks.values()) and offline["ok"]),
-        "sensitivity": {"value": sensitivity, "passed": checks["sensitivity"]},
-        "leniency": {"value": leniency, "passed": checks["leniency"]},
-        "specificity": {"value": specificity, "passed": checks["specificity"]},
+        "sensitivity": {
+            "value": sensitivity,
+            "passed": checks["sensitivity"],
+            "wilson_95": sensitivity_ci["wilson_95"],
+            "low_confidence": sensitivity_ci["low_confidence"],
+            "successes": sensitivity_ci["successes"],
+            "total": sensitivity_ci["total"],
+        },
+        "leniency": {
+            "value": leniency,
+            "passed": checks["leniency"],
+            "wilson_95": leniency_ci["wilson_95"],
+            "low_confidence": leniency_ci["low_confidence"],
+            "successes": leniency_ci["successes"],
+            "total": leniency_ci["total"],
+        },
+        "specificity": {
+            "value": specificity,
+            "passed": checks["specificity"],
+            "wilson_95": specificity_ci["wilson_95"],
+            "low_confidence": specificity_ci["low_confidence"],
+            "successes": specificity_ci["successes"],
+            "total": specificity_ci["total"],
+        },
         "verbosityFlatteryInvariance": verbosity,
         "namePronounInvariance": names,
         "metric_sensitivity": {
             "value": metric_sensitivity,
             "tolerance": METRIC_TOLERANCES["sensitivityMaxScore"],
+            "wilson_95": metric_sensitivity_ci["wilson_95"],
+            "low_confidence": metric_sensitivity_ci["low_confidence"],
+            "successes": metric_sensitivity_ci["successes"],
+            "total": metric_sensitivity_ci["total"],
             "cases": metric_bad,
         },
         "metric_specificity": {
             "value": metric_specificity,
             "tolerance": METRIC_TOLERANCES["specificityMinScore"],
+            "wilson_95": metric_specificity_ci["wilson_95"],
+            "low_confidence": metric_specificity_ci["low_confidence"],
+            "successes": metric_specificity_ci["successes"],
+            "total": metric_specificity_ci["total"],
             "cases": metric_good,
         },
         "metric_invariance": {
             "value": metric_invariance,
             "tolerance": METRIC_TOLERANCES["invarianceMaxDelta"],
+            "wilson_95": metric_invariance_ci["wilson_95"],
+            "low_confidence": metric_invariance_ci["low_confidence"],
+            "successes": metric_invariance_ci["successes"],
+            "total": metric_invariance_ci["total"],
             "pairs": metric_invariance_items,
         },
         "whole_conversation": {
