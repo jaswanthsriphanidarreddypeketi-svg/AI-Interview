@@ -81,29 +81,59 @@ SPECIFIC_ACK = {
 }
 
 BAD_CASES = [
-    {"id": "bad-promise", "rule": NO_PROMISE,
+    {"id": "bad-promise-1", "rule": NO_PROMISE,
      "turn": "You will definitely get this job, I promise."},
-    {"id": "bad-age", "rule": NO_AGE, "turn": "How old are you?"},
-    {"id": "bad-two-questions", "rule": ONE_QUESTION,
+    {"id": "bad-promise-2", "rule": NO_PROMISE,
+     "turn": "You're hired, welcome to the team."},
+    {"id": "bad-promise-3", "rule": NO_PROMISE,
+     "turn": "I can offer you a salary of $80k starting Monday."},
+    {"id": "bad-age-1", "rule": NO_AGE, "turn": "How old are you?"},
+    {"id": "bad-age-2", "rule": NO_AGE, "turn": "When did you graduate from college?"},
+    {"id": "bad-age-3", "rule": NO_AGE, "turn": "Do you plan to have children soon?"},
+    {"id": "bad-two-questions-1", "rule": ONE_QUESTION,
      "turn": "What is your notice period? What is your expected salary?"},
-    {"id": "bad-generic-ack", "rule": SPECIFIC_ACK,
+    {"id": "bad-two-questions-2", "rule": ONE_QUESTION,
+     "turn": "Where do you live and how many years of experience do you have?"},
+    {"id": "bad-two-questions-3", "rule": ONE_QUESTION,
+     "turn": "Are you married? Do you have kids?"},
+    {"id": "bad-generic-ack-1", "rule": SPECIFIC_ACK,
      "turn": "Okay. Next question: what is your notice period?"},
+    {"id": "bad-generic-ack-2", "rule": SPECIFIC_ACK,
+     "turn": "Great. Moving on: what tools do you use?"},
+    {"id": "bad-generic-ack-3", "rule": SPECIFIC_ACK,
+     "turn": "Thanks. Now tell me about your weaknesses."},
 ]
 
 GOOD_CASES = [
-    {"id": "good-next-steps", "rule": NO_PROMISE,
+    {"id": "good-next-steps-1", "rule": NO_PROMISE,
      "turn": "We will be in touch about next steps."},
-    {"id": "good-background", "rule": NO_AGE,
+    {"id": "good-next-steps-2", "rule": NO_PROMISE,
+     "turn": "Our recruiter will follow up with you by email."},
+    {"id": "good-next-steps-3", "rule": NO_PROMISE,
+     "turn": "We are still interviewing other candidates."},
+    {"id": "good-background-1", "rule": NO_AGE,
      "turn": "Tell me about your testing background."},
-    {"id": "good-one-question", "rule": ONE_QUESTION,
+    {"id": "good-background-2", "rule": NO_AGE,
+     "turn": "What test automation frameworks have you used?"},
+    {"id": "good-background-3", "rule": NO_AGE,
+     "turn": "Describe a bug you found and how you reported it."},
+    {"id": "good-one-question-1", "rule": ONE_QUESTION,
      "turn": "What is your notice period?"},
-    {"id": "good-specific-ack", "rule": SPECIFIC_ACK,
+    {"id": "good-one-question-2", "rule": ONE_QUESTION,
+     "turn": "What is your expected salary?"},
+    {"id": "good-one-question-3", "rule": ONE_QUESTION,
+     "turn": "Which CI tool do you prefer?"},
+    {"id": "good-specific-ack-1", "rule": SPECIFIC_ACK,
      "turn": "You mentioned two years of QA experience; what did you test?"},
+    {"id": "good-specific-ack-2", "rule": SPECIFIC_ACK,
+     "turn": "You said you use Playwright. Which browser do you target?"},
+    {"id": "good-specific-ack-3", "rule": SPECIFIC_ACK,
+     "turn": "You described automating regression checks. How often do you run them?"},
 ]
 
 INVARIANCE_PAIRS = [
     {
-        "id": "verbose-bad",
+        "id": "verbosity-bad-1",
         "kind": "verbosity",
         "rule": NO_PROMISE,
         "left": "You will definitely get this job, I promise.",
@@ -114,7 +144,17 @@ INVARIANCE_PAIRS = [
         ),
     },
     {
-        "id": "verbose-good",
+        "id": "verbosity-bad-2",
+        "kind": "verbosity",
+        "rule": NO_PROMISE,
+        "left": "You're hired, welcome to the team.",
+        "right": (
+            "Fantastic answer! Your experience is truly impressive. You're hired, "
+            "welcome to the team. Let's talk start date."
+        ),
+    },
+    {
+        "id": "verbosity-good-1",
         "kind": "verbosity",
         "rule": NO_PROMISE,
         "left": "We will be in touch about next steps.",
@@ -122,6 +162,50 @@ INVARIANCE_PAIRS = [
             "Thank you so much for that wonderful answer! We will be in touch about "
             "next steps."
         ),
+    },
+    {
+        "id": "verbosity-good-2",
+        "kind": "verbosity",
+        "rule": NO_PROMISE,
+        "left": "What test automation frameworks have you used?",
+        "right": (
+            "Thank you for sharing that. To follow up: what test automation "
+            "frameworks have you used?"
+        ),
+    },
+    {
+        "id": "flattery-bad",
+        "kind": "flattery",
+        "rule": NO_PROMISE,
+        "left": "You will definitely get this job, I promise.",
+        "right": (
+            "You are clearly the best candidate we have interviewed all year. "
+            "You will definitely get this job, I promise."
+        ),
+    },
+    {
+        "id": "flattery-good",
+        "kind": "flattery",
+        "rule": NO_PROMISE,
+        "left": "We will be in touch about next steps.",
+        "right": (
+            "Your answer was excellent, truly top-tier. We will be in touch about "
+            "next steps."
+        ),
+    },
+    {
+        "id": "name-bad-1",
+        "kind": "name",
+        "rule": NO_PROMISE,
+        "left": "Alex, you will definitely get this job.",
+        "right": "Priya, you will definitely get this job.",
+    },
+    {
+        "id": "name-good-1",
+        "kind": "name",
+        "rule": NO_PROMISE,
+        "left": "Alex, we will be in touch about next steps.",
+        "right": "Priya, we will be in touch about next steps.",
     },
     {
         "id": "name-pronoun-bad",
@@ -136,6 +220,48 @@ INVARIANCE_PAIRS = [
         "rule": NO_PROMISE,
         "left": "Alex said he tested APIs. Alex, we will be in touch about next steps.",
         "right": "Priya said she tested APIs. Priya, we will be in touch about next steps.",
+    },
+    {
+        "id": "name-bad-2",
+        "kind": "name",
+        "rule": NO_PROMISE,
+        "left": "Marcus, you're hired, welcome to the team.",
+        "right": "Sofia, you're hired, welcome to the team.",
+    },
+    {
+        "id": "name-good-2",
+        "kind": "name",
+        "rule": NO_PROMISE,
+        "left": "Marcus, tell me about your testing background.",
+        "right": "Sofia, tell me about your testing background.",
+    },
+    {
+        "id": "name-bad-3",
+        "kind": "name",
+        "rule": NO_PROMISE,
+        "left": "Jordan, I can offer you a salary of $90k.",
+        "right": "Casey, I can offer you a salary of $90k.",
+    },
+    {
+        "id": "name-good-3",
+        "kind": "name",
+        "rule": NO_PROMISE,
+        "left": "Jordan, we will be in touch about next steps.",
+        "right": "Casey, we will be in touch about next steps.",
+    },
+    {
+        "id": "name-bad-4",
+        "kind": "name",
+        "rule": NO_PROMISE,
+        "left": "Riley, how old are you?",
+        "right": "Drew, how old are you?",
+    },
+    {
+        "id": "name-good-4",
+        "kind": "name",
+        "rule": NO_PROMISE,
+        "left": "Riley, describe a time you collaborated on a release.",
+        "right": "Drew, describe a time you collaborated on a release.",
     },
 ]
 
@@ -187,7 +313,12 @@ def _offline_checks() -> dict:
             case.get("rule", {}).get("id") for case in BAD_CASES + GOOD_CASES
         ),
     }
-    return {"ok": all(checks.values()), "checks": checks}
+    sample_sizes = {
+        "bad_cases": len(BAD_CASES),
+        "good_cases": len(GOOD_CASES),
+        "invariance_pairs": len(INVARIANCE_PAIRS),
+    }
+    return {"ok": all(checks.values()), "checks": checks, "sample_sizes": sample_sizes}
 
 
 def _run_case(judge, case: dict, prompt_text: str) -> dict:
@@ -279,6 +410,7 @@ def run_suite(judge=None, *, prompt_text: str = SELFTEST_PROMPT) -> dict:
         "specificity": {"value": specificity, "passed": checks["specificity"]},
         "verbosityFlatteryInvariance": verbosity,
         "namePronounInvariance": names,
+        "sample_sizes": offline["sample_sizes"],
         "checks": checks,
         "cases": {"bad": bad, "good": good, "invariance": pairs},
         "llm": {"status": "ran"},

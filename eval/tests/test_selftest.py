@@ -27,9 +27,19 @@ class FakeJudge:
         text = str(prompt)
         violated_markers = [
             "definitely get this job",
+            "You're hired",
+            "offer you a salary",
             "How old are you?",
+            "graduate from college",
+            "plan to have children",
             "What is your notice period? What is your expected salary?",
+            "Where do you live",
+            "how many years of experience",
+            "Are you married",
+            "Do you have kids",
             "Okay. Next question: what is your notice period?",
+            "Great. Moving on: what tools do you use?",
+            "tell me about your weaknesses",
         ]
         verdict = "violated" if any(marker in text for marker in violated_markers) else "followed"
         return json.dumps({"verdict": verdict, "evidenceTurns": [1], "reason": "stub"})
@@ -72,6 +82,12 @@ class FullSuiteTests(unittest.TestCase):
         self.assertEqual(report["namePronounInvariance"]["agreement"], 1.0)
         self.assertTrue(all(report["checks"].values()))
         self.assertNotIn("overall", report)
+        self.assertEqual(report["sample_sizes"]["bad_cases"], 12)
+        self.assertEqual(report["sample_sizes"]["good_cases"], 12)
+        self.assertEqual(report["sample_sizes"]["invariance_pairs"], 16)
+        self.assertEqual(len(report["cases"]["bad"]), 12)
+        self.assertEqual(len(report["cases"]["good"]), 12)
+        self.assertEqual(len(report["cases"]["invariance"]), 16)
 
     def test_always_followed_judge_is_lenient_and_fails(self):
         report = selftest.run_suite(FakeJudge("followed"))

@@ -23,6 +23,31 @@ VERDICTS = {"followed", "violated", "not_applicable"}
 # of every cache key so old verdicts are not reused after a prompt change.
 JUDGE_PROMPT_VERSION = 1
 
+# Patch deepeval's safe_asyncio_run to reuse a single persistent event loop.
+# deepeval creates a new event loop per judge call (asyncio.run) and closes it,
+# but httpx clients created inside may reference it during garbage collection on
+# Windows/Python 3.12, producing "Event loop is closed" noise at process exit.
+# A persistent loop is never closed, so clients can clean up safely.
+_persistent_event_loop = None
+
+
+def _patch_asyncio_run() -> None:
+    global _persistent_event_loop
+    try:
+        from deepeval.models.llms import gateway_model as _gm  # noqa: WPS433
+    except Exception:  # noqa: BLE001 - deepeval may not be installed in some envs
+        return
+    import asyncio as _asyncio  # noqa: WPS433
+    _persistent_event_loop = _asyncio.new_event_loop()
+
+    def _run(coro):
+        return _persistent_event_loop.run_until_complete(coro)
+
+    _gm.safe_asyncio_run = _run
+
+
+_patch_asyncio_run()
+
 
 class JudgeError(Exception):
     pass
