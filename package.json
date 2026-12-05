@@ -12,6 +12,8 @@
     "eval:contract:test": "node scripts/run-python.js -m unittest discover -s eval/tests -p \"test_*.py\" -v",
     "eval:rubric": "node scripts/run-python.js eval/run_eval.py rubric",
     "eval": "node scripts/run-python.js eval/run_eval.py eval",
+    "eval:selftest": "node scripts/run-python.js eval/selftest.py",
+    "report:combine": "node scripts/combine-report.js",
     "discover": "node scripts/discover.js",
     "answers": "node -e \"const {spawnSync}=require('child_process');const win=process.platform==='win32';let r=win?spawnSync('powershell',['-ExecutionPolicy','Bypass','-File','scripts/make-answers.ps1'],{stdio:'inherit'}):spawnSync('python3',['scripts/make_answers_edge.py'],{stdio:'inherit'});if(!win&&r.error){r=spawnSync('python',['scripts/make_answers_edge.py'],{stdio:'inherit'});}process.exit(r.status==null?1:r.status)\"",
     "interview": "playwright test tests/ai-interview.spec.js --headed"

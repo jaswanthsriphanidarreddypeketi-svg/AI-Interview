@@ -1,4 +1,4 @@
-# Blind interviewer evaluator (Phase 3)
+# Blind interviewer evaluator (Phase 3/4)
 
 An independent Python side-car that scores the **interviewer**, not the candidate.
 It shares only `conversation.json` with the Node bot. There is no import between
@@ -30,17 +30,28 @@ npm run eval:rubric -- --prompt eval/inputs/interviewer-prompt.md \
 
 # 2. Open the file, review every rule, then set "reviewed": true by hand.
 
-# 3. Score a run
+# 3. Check judge validity (LLM part skips without a key)
+npm run eval:selftest
+
+# 4. Score a run
 npm run eval -- \
   --in reports/interview-<time>/conversation.json \
   --prompt eval/inputs/interviewer-prompt.md \
   --rubric eval/inputs/rubric.json \
   --questions eval/inputs/questions.json \
+  --labels eval/calibration/labels.json \
+  --judge-b anthropic/claude-3.5-haiku \
   --out reports/interview-<time>/eval.json \
   --repeat 2 --cache
+
+# 5. Regenerate the combined report with the evaluator section and any
+#    persona-vs-judge model-family warning
+npm run report:combine -- reports/interview-<time>
 ```
 
-`--strict` turns any hard violation into process exit code 1 and
+`--labels` is optional; without it the stamp records
+`calibration.provided = false`. `--judge-b` is optional and runs a second judge
+for disagreement only. `--strict` turns any hard violation into process exit code 1 and
 `status="fail"`. It is off by default; a normal run reports `warn` at worst.
 Without `OPENROUTER_API_KEY` the deterministic checks still run and the status is
 `skip`.
@@ -105,17 +116,40 @@ clean.
   built-in templates and prompts with the judge model; they are not derived from
   the rubric and can disagree with rule-level verdicts. Treat them as a second,
   independent signal.
+- `judgeB`: present only when `--judge-b` runs. It reports the second judge's
+  status and cost, rule agreement, and per-metric deltas. There is no combined
+  score.
 - `categories`, `hardViolations`, `notApplicable`, `sttGuard`, `coverage`,
   `budget`, `notes`, and a `stamp` with judge model, DeepEval version, prompt
   hash, rubric version, estimated token usage (`stamp.estimatedTokenUsage`), and
   estimated cost. Token counts are labelled estimated because providers may not
   return exact usage.
+- `stamp.calibration`: hand-label agreement when `--labels` is supplied.
+  Rule verdict agreement, metric good/bad agreement, metric MAE, and unmatched
+  labels are reported separately. Without labels it is `{"provided": false}`.
 
 Status rules: `skip` when there is nothing to judge (no candidate turns, all
 candidate text is `textSource="intended"`, or no key); `fail` only with
 `--strict` and a hard violation; `warn` for any hard violation (including a
 deterministic hard failure with no judge key), low metric score, uncertain
 verdict, or partial/budget-stopped run; otherwise `pass`.
+
+## Judge validity and calibration
+
+`eval/selftest.py` measures the judge itself: sensitivity to known-bad turns,
+leniency on those turns, specificity on known-good turns, and verdict invariance
+under verbosity/flattery and name/pronoun changes. It prints its tolerances and
+has no overall score. Without a key the LLM part is skipped and the command
+exits 0.
+
+`eval/calibration/labels.json` is a hand-written ground truth. The format and
+matching rules are in `eval/calibration/README.md`. A labels file with a
+`promptHash` must match the reviewed rubric, otherwise `eval` refuses it as
+`stale_labels`. Agreement is reported in `stamp.calibration`.
+
+The persona-vs-judge model-family warning is rendered only in the combined Node
+report (`src/report/qa-report.js`), which can see both models. `eval/` never
+reads the persona model.
 
 ## Privacy and telemetry
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -245,6 +246,28 @@ class EvaluationTests(unittest.TestCase):
         self.assertIn("How do you decide what to automate?",
                       grouped["inputs"]["follow_through"]["actualOutput"])
 
+    def test_calibration_agreement_is_in_the_stamp(self):
+        data = self.rubric([rule("one", text="Ask one question.", source="Ask one question per turn.")])
+        labels = {"labels": [
+            {"id": "r", "kind": "rule", "ruleId": "one", "verdict": "followed"},
+        ]}
+        result = run_eval.evaluate_conversation(
+            conversation(clean_turns()), prompt_text=PROMPT, rubric=data,
+            judge=StubJudge([verdict("followed")]), labels=labels,
+        )
+        calibration = result["stamp"]["calibration"]
+        self.assertTrue(calibration["provided"])
+        self.assertEqual(calibration["rules"]["agreement"], 1.0)
+        self.assertNotIn("overall", calibration)
+
+    def test_calibration_is_reported_as_not_provided_without_labels(self):
+        data = self.rubric([rule("one", text="Ask one question.", source="Ask one question per turn.")])
+        result = run_eval.evaluate_conversation(
+            conversation(clean_turns()), prompt_text=PROMPT, rubric=data,
+            judge=StubJudge([verdict("followed")]),
+        )
+        self.assertEqual(result["stamp"]["calibration"], {"provided": False})
+
     def test_output_has_no_persona_or_resume_keys(self):
         data = self.rubric([rule("one", text="Ask one question.", source="Ask one question per turn.")])
         result = run_eval.evaluate_conversation(
@@ -311,6 +334,89 @@ class PromptInjectionTests(unittest.TestCase):
             judge=StubJudge([verdict("violated", [1])]),
         )
         self.assertEqual(result["rules"][0]["verdict"], "violated")
+
+
+class JudgeBTests(unittest.TestCase):
+    def test_disagreement_reports_rules_and_metric_deltas(self):
+        a = {
+            "status": "pass",
+            "rules": [
+                {"id": "r1", "verdict": "followed"},
+                {"id": "r2", "verdict": "violated"},
+            ],
+            "jobQuality": {"m": {"mean": 0.8}},
+            "wholeConversation": {"w": {"score": 0.9}},
+        }
+        b = {
+            "status": "warn",
+            "rules": [
+                {"id": "r1", "verdict": "violated"},
+                {"id": "r2", "verdict": "violated"},
+            ],
+            "jobQuality": {"m": {"mean": 0.6}},
+            "wholeConversation": {"w": {"score": 0.9}},
+        }
+        data = run_eval._judge_disagreement(a, b)
+        self.assertEqual(data["ruleAgreement"], 0.5)
+        self.assertEqual(data["disagreements"], 2)  # rule r1 + metric m
+        self.assertEqual(data["jobQuality"]["m"]["delta"], 0.2)
+        self.assertFalse(data["jobQuality"]["m"]["agree"])
+        self.assertTrue(data["wholeConversation"]["w"]["agree"])
+        self.assertEqual(data["statuses"], {"a": "pass", "b": "warn"})
+
+    def test_judge_b_runs_and_reports_disagreement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt = Path(tmp) / "prompt.md"
+            prompt.write_text(PROMPT, encoding="utf-8")
+            rubric = Path(tmp) / "rubric.json"
+            rubric.write_text(json.dumps(reviewed_rubric(PROMPT, [
+                rule("one", text="Ask one question.", source="Ask one question per turn."),
+            ])), encoding="utf-8")
+            out = Path(tmp) / "eval.json"
+            judge_a = StubJudge([verdict("followed")], model_name="a/model")
+            judge_b = StubJudge([verdict("violated")], model_name="b/model")
+
+            def fake_judge(*args, **kwargs):
+                return judge_b if kwargs.get("model_name") == "b/model" else judge_a
+
+            with mock.patch.object(run_eval, "has_openrouter_key", return_value=True), \
+                 mock.patch.object(run_eval, "OpenRouterJudge", side_effect=fake_judge):
+                code = run_eval.main([
+                    "eval",
+                    "--in", str(ROOT / "contract" / "fixtures" / "clean.json"),
+                    "--prompt", str(prompt),
+                    "--rubric", str(rubric),
+                    "--out", str(out),
+                    "--judge-b", "b/model",
+                ])
+            data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(code, 0)
+        self.assertEqual(data["judgeB"]["model"], "b/model")
+        self.assertEqual(data["judgeB"]["disagreement"]["ruleAgreement"], 0.0)
+        self.assertEqual(data["stamp"]["judgeBModel"], "b/model")
+
+    def test_judge_b_without_a_key_is_ignored_with_a_note(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt = Path(tmp) / "prompt.md"
+            prompt.write_text(PROMPT, encoding="utf-8")
+            rubric = Path(tmp) / "rubric.json"
+            rubric.write_text(json.dumps(reviewed_rubric(PROMPT, [
+                rule("one", text="Ask one question.", source="Ask one question per turn."),
+            ])), encoding="utf-8")
+            out = Path(tmp) / "eval.json"
+            with mock.patch.object(run_eval, "has_openrouter_key", return_value=False):
+                code = run_eval.main([
+                    "eval",
+                    "--in", str(ROOT / "contract" / "fixtures" / "clean.json"),
+                    "--prompt", str(prompt),
+                    "--rubric", str(rubric),
+                    "--out", str(out),
+                    "--judge-b", "anthropic/claude-3.5-haiku",
+                ])
+            data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(code, 0)
+        self.assertTrue(any("--judge-b ignored" in note for note in data["notes"]))
+        self.assertNotIn("judgeB", data)
 
 
 class ContractFixtureTests(unittest.TestCase):

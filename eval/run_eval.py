@@ -5,7 +5,7 @@ Usage:
     python eval/run_eval.py eval --in reports/<run>/conversation.json \
         --prompt <file> --rubric eval/inputs/rubric.json \
         --out reports/<run>/eval.json [--questions <file>] [--repeat 2] \
-        [--cache] [--strict]
+        [--cache] [--strict] [--labels <labels.json>] [--judge-b <model>]
 
 The evaluator reads only the conversation contract, the interviewer prompt, the
 reviewed rubric, and an optional question list. It never imports or reads the
@@ -21,6 +21,7 @@ from pathlib import Path
 
 import _env  # noqa: F401 - configures telemetry/cache before deepeval loads
 
+import calibration as calibration_mod
 import contract
 import deterministic
 import metrics as metrics_mod
@@ -144,6 +145,8 @@ def evaluate_conversation(
     min_score: float = 0.6,
     strict: bool = False,
     stt_threshold: float = 0.30,
+    labels: dict | None = None,
+    include_whole: bool = True,
 ) -> dict:
     repeat = max(1, int(repeat))
     interview_url = os.environ.get("INTERVIEW_URL")
@@ -332,7 +335,7 @@ def evaluate_conversation(
         }
 
     whole = {}
-    if not llm_blocked and getattr(judge, "supports_metrics", False) and not partial:
+    if include_whole and not llm_blocked and getattr(judge, "supports_metrics", False) and not partial:
         try:
             test_case = metrics_mod.build_conversational_test_case(conversation, prompt_text)
             for name, metric in metrics_mod.build_whole_metrics(judge.model).items():
@@ -433,7 +436,7 @@ def evaluate_conversation(
         "estimatedCost": stats.get("cost", 0.0),
     }
 
-    return {
+    result = {
         "schemaVersion": 1,
         "status": status,
         "strict": bool(strict),
@@ -475,6 +478,66 @@ def evaluate_conversation(
         },
         "notes": notes,
         "stamp": stamp,
+    }
+    if labels is not None:
+        result["stamp"]["calibration"] = calibration_mod.agreement(result, labels)
+    else:
+        result["stamp"]["calibration"] = {"provided": False}
+    return result
+
+
+def _judge_disagreement(a: dict, b: dict, *, metric_tolerance: float = 0.10) -> dict:
+    """Compare two judge runs without producing a combined quality score."""
+    a_rules = {item.get("id"): item for item in a.get("rules") or []}
+    b_rules = {item.get("id"): item for item in b.get("rules") or []}
+    rule_items = []
+    for rule_id in sorted(set(a_rules) & set(b_rules)):
+        va = a_rules[rule_id].get("verdict")
+        vb = b_rules[rule_id].get("verdict")
+        rule_items.append({"id": rule_id, "a": va, "b": vb, "agree": va == vb})
+
+    def block_score(value):
+        if isinstance(value, dict):
+            return value.get("score", value.get("mean"))
+        return value
+
+    def compare_blocks(name):
+        left = a.get(name) or {}
+        right = b.get(name) or {}
+        items = {}
+        for key in sorted(set(left) & set(right)):
+            va = block_score(left[key])
+            vb = block_score(right[key])
+            if va is None or vb is None:
+                continue
+            delta = round(float(va) - float(vb), 4)
+            items[key] = {
+                "a": round(float(va), 4),
+                "b": round(float(vb), 4),
+                "delta": delta,
+                "agree": abs(delta) <= metric_tolerance,
+            }
+        return items
+
+    job_quality = compare_blocks("jobQuality")
+    whole = compare_blocks("wholeConversation")
+    disagreements = (
+        sum(1 for item in rule_items if not item["agree"])
+        + sum(1 for item in job_quality.values() if not item["agree"])
+        + sum(1 for item in whole.values() if not item["agree"])
+    )
+    return {
+        "metricTolerance": metric_tolerance,
+        "ruleAgreement": (
+            round(sum(1 for item in rule_items if item["agree"]) / len(rule_items), 4)
+            if rule_items
+            else None
+        ),
+        "ruleItems": rule_items,
+        "jobQuality": job_quality,
+        "wholeConversation": whole,
+        "disagreements": disagreements,
+        "statuses": {"a": a.get("status"), "b": b.get("status")},
     }
 
 
@@ -524,10 +587,34 @@ def run_eval(args) -> int:
         print(json.dumps({"ok": False, "code": "bad_questions", "detail": str(exc)}, indent=2))
         return 3
 
+    labels = None
+    labels_path = args.labels or os.environ.get("EVAL_LABELS")
+    if labels_path:
+        try:
+            labels = calibration_mod.load_labels(
+                labels_path, expected_hash=rubric.get("promptHash"),
+            )
+        except calibration_mod.CalibrationError as exc:
+            print(json.dumps({"ok": False, "code": exc.code, "detail": exc.detail}, indent=2))
+            return 3
+
     judge = None
     if has_openrouter_key():
         try:
             judge = OpenRouterJudge(max_tokens=args.max_tokens, max_calls=args.max_calls)
+        except JudgeError as exc:
+            print(json.dumps({"ok": False, "code": "judge_unavailable", "detail": str(exc)}, indent=2))
+            return 3
+
+    judge_b_name = args.judge_b or os.environ.get("EVAL_JUDGE_B_MODEL")
+    judge_b = None
+    if judge_b_name and judge is not None and judge_b_name != judge.model_name:
+        try:
+            judge_b = OpenRouterJudge(
+                model_name=judge_b_name,
+                max_tokens=args.max_tokens,
+                max_calls=args.max_calls,
+            )
         except JudgeError as exc:
             print(json.dumps({"ok": False, "code": "judge_unavailable", "detail": str(exc)}, indent=2))
             return 3
@@ -545,7 +632,36 @@ def run_eval(args) -> int:
         min_score=min_score,
         strict=args.strict,
         stt_threshold=args.stt_threshold,
+        labels=labels,
     )
+    if judge_b_name and judge is None:
+        result["notes"].append("--judge-b ignored: OPENROUTER_API_KEY is not set.")
+    elif judge_b_name and judge_b is None:
+        result["notes"].append("--judge-b ignored: it names the same model as judge A.")
+    if judge_b is not None:
+        result_b = evaluate_conversation(
+            loaded["data"],
+            prompt_text=prompt_text,
+            rubric=rubric,
+            questions=questions,
+            judge=judge_b,
+            repeat=args.repeat,
+            cache=cache,
+            min_score=min_score,
+            strict=False,
+            stt_threshold=args.stt_threshold,
+            labels=None,
+            include_whole=False,
+        )
+        result["judgeB"] = {
+            "model": judge_b.model_name,
+            "status": result_b["status"],
+            "estimatedCost": result_b["stamp"]["estimatedCost"],
+            "disagreement": _judge_disagreement(result, result_b),
+        }
+        result["stamp"]["judgeBModel"] = judge_b.model_name
+        result["stamp"]["judgeBEstimatedCost"] = result_b["stamp"]["estimatedCost"]
+
     _write_json(args.out, result)
     print(json.dumps({
         "ok": True,
@@ -553,6 +669,7 @@ def run_eval(args) -> int:
         "hardViolations": len(result["hardViolations"]),
         "rules": len(result["rules"]),
         "partial": result["budget"]["partial"],
+        "judgeB": (result.get("judgeB") or {}).get("model"),
         "out": str(args.out),
     }, indent=2))
     return 1 if result["status"] == "fail" else 0
@@ -583,6 +700,8 @@ def build_parser() -> argparse.ArgumentParser:
     eval_parser.add_argument("--stt-threshold", type=float, default=0.30)
     eval_parser.add_argument("--max-tokens", type=int, default=None)
     eval_parser.add_argument("--max-calls", type=int, default=None)
+    eval_parser.add_argument("--judge-b", default=None, help="second judge model; report disagreement")
+    eval_parser.add_argument("--labels", default=None, help="hand-label calibration JSON")
     eval_parser.set_defaults(func=run_eval)
     return parser
 

@@ -9,7 +9,7 @@ const { installMonitor } = require('../src/monitor');
 const { installChatCapture } = require('../src/qa/chat-capture');
 const { runInterviewBot } = require('../src/qa/bot');
 const { verifyRun } = require('../src/qa/verify');
-const { writeQaReport } = require('../src/report/qa-report');
+const { writeQaReport, modelFamily, personaJudgeWarning } = require('../src/report/qa-report');
 const base = require('../src/config/interview.config');
 require('./make-test-audio'); // creates the short mock recordings if they are missing
 
@@ -200,7 +200,7 @@ function verifyAndWrite(name, runLog, script = scenarioScript) {
     run: runLog, result, expected: script.items,
     meta: { origin: 'https://mock.local (mock interview)', script, scriptPath: '(selftest in-memory)', thresholds: cfg.thresholds },
   });
-  return { name, result, file };
+  return { name, result, file, run: runLog };
 }
 
 /** Build a synthetic run for verifier edge cases the frozen bot does not emit yet. */
@@ -366,6 +366,15 @@ function checkLengthBudget() {
   const splitTurn = turnFor(bigRun, 'What is your greatest strength?');
   const reminderTurn = bigRun.turns.find((t) => /minutes remaining|nearing the end/i.test(t.question));
   const messagesSeen = bigRun.asked.length + bigRun.events.filter((e) => e.type === 'reminder' || e.type === 'outro').length;
+  const familyFile = writeQaReport(path.join(__dirname, '../reports/selftest-bot/model-family'), {
+    run: good.run, result: good.result, expected: botScript.items,
+    meta: {
+      origin: 'https://mock.local (mock interview)', script: botScript, scriptPath: '(selftest in-memory)', thresholds: cfg.thresholds,
+      persona: { model: 'openai/gpt-4o-mini' },
+      eval: { status: 'pass', judge: { model: 'openai/gpt-4o' } },
+    },
+  });
+  const familyHtml = fs.readFileSync(familyFile, 'utf8');
   const checks = [
     ['length budget', budget.ok],
     ['good PASS', good.result.verdict === 'pass'],
@@ -412,6 +421,10 @@ function checkLengthBudget() {
     ['cleanQuestion strips an And connector', base.cleanQuestion('Understood. And how did you ensure code quality?') === 'how did you ensure code quality?'],
     ['cleanQuestion keeps the intro prelude', base.cleanQuestion("Perfect. I'm excited to learn about your experience and background. Just speak naturally at your own pace. We'll chat for about ten to fifteen minutes. Sounds good?") === 'Sounds good?'],
     ['cleanQuestion strips a comma lead-in', base.cleanQuestion('For this role, what is your notice period?') === 'what is your notice period?'],
+    ['model family parsed from vendor', modelFamily('openai/gpt-4o-mini') === 'openai' && modelFamily('anthropic/claude-3.5') === 'anthropic'],
+    ['same-family persona/judge warns', !!personaJudgeWarning('openai/gpt-4o-mini', 'openai/gpt-4o')],
+    ['different-family persona/judge does not warn', personaJudgeWarning('openai/gpt-4o-mini', 'anthropic/claude-3.5') === null],
+    ['combined report warns on same model family', /blind spots/i.test(familyHtml)],
   ];
   let ok = true;
   checks.forEach(([label, pass]) => { if (!pass) ok = false; console.log(`  ${pass ? 'ok  ' : 'FAIL'} ${label}`); });

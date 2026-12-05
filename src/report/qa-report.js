@@ -20,6 +20,36 @@ const fmtSec = (v) => (Number.isFinite(v) ? `${Math.round(v * 10) / 10}s` : '—
 const pct = (v) => (Number.isFinite(v) ? `${Math.round(v * 100)}%` : '—');
 const dash = (status, value, fallback = '—') => (status === 'skip' ? 'not checked' : (value || fallback));
 
+// Model-family names are only used in the combined report. The evaluator itself
+// never sees the persona model, so this warning cannot live inside eval/.
+const MODEL_FAMILIES = [
+  [/^(openai|azure|azure-openai)$/i, 'openai'],
+  [/^(anthropic)$/i, 'anthropic'],
+  [/^(google|gemini)$/i, 'google'],
+  [/^(meta|meta-llama|llama)$/i, 'meta'],
+  [/^(qwen|alibaba)$/i, 'qwen'],
+  [/^(deepseek)$/i, 'deepseek'],
+  [/^(mistralai|mistral)$/i, 'mistral'],
+  [/^(cohere)$/i, 'cohere'],
+  [/^(x-ai|xai|grok)$/i, 'xai'],
+];
+
+function modelFamily(model) {
+  const text = String(model || '').trim().toLowerCase();
+  if (!text) return null;
+  const vendor = text.split('/')[0].trim();
+  if (!vendor) return null;
+  for (const [re, name] of MODEL_FAMILIES) if (re.test(vendor)) return name;
+  return vendor;
+}
+
+function personaJudgeWarning(personaModel, judgeModel) {
+  const persona = modelFamily(personaModel);
+  const judge = modelFamily(judgeModel);
+  if (!persona || !judge || persona !== judge) return null;
+  return `Persona and judge both use the "${persona}" model family. The judge may share the persona's blind spots; prefer a judge from a different family.`;
+}
+
 /** Human-readable provenance for the transcript used by the answers check. */
 function transcriptSourceLabel(run = {}) {
   const source = String(run.transcriptSource || '').trim().toLowerCase();
@@ -69,6 +99,20 @@ function writeQaReport(dir, { run = {}, result = {}, expected = [], meta = {} } 
   const transcribed = answers.filter((a) => a.status !== 'skip' && String(a.recorded || '').trim()).length;
   const latency = result.latency || {};
   const transcriptSource = transcriptSourceLabel(run);
+  let evalData = meta.eval;
+  if (!evalData) {
+    try {
+      evalData = JSON.parse(fs.readFileSync(path.join(dir, 'eval.json'), 'utf8'));
+    } catch (e) {
+      evalData = null;
+    }
+  }
+  const judgeModel = evalData && evalData.judge ? evalData.judge.model : null;
+  const familyWarning = personaJudgeWarning(meta.persona && meta.persona.model, judgeModel);
+  const evaluatorSection = evalData ? `<h3>Blind evaluator</h3><table class="meta">
+<tr><td>Judge model</td><td><code>${esc(judgeModel || 'unknown')}</code></td></tr>
+<tr><td>Status</td><td>${pill(evalData.status || 'unknown')}</td></tr>
+</table>${familyWarning ? `<div class="warnbox">${esc(familyWarning)}</div>` : ''}` : '';
 
   const rawBlock = (raw, asked) => (raw && raw !== asked
     ? `<details><summary>raw AI text</summary><div class="raw">${esc(raw)}</div></details>`
@@ -182,6 +226,7 @@ function writeQaReport(dir, { run = {}, result = {}, expected = [], meta = {} } 
 <h1>AI interview – automated run &amp; verification ${pill(result.verdict || 'unknown')}</h1>
 <div class="sub">${new Date().toISOString().replace('T', ' ').slice(0, 19)} UTC · ${esc(meta.origin || '')} · ran ${run.durationSec}s · ${turns.length} answer(s) of ${expected.length} expected${meta.perfReport ? ` · <a href="${esc(meta.perfReport)}">WebRTC performance report</a>` : ''}</div>
 ${summary}
+${evaluatorSection}
 <h3>Checks</h3><ul class="checks">${checks}</ul>
 <h3>Questions: expected vs actually asked</h3>
 <table><tr><th>#</th><th>Expected (from job setup)</th><th>Asked on screen</th><th>Match</th><th>Result</th></tr>${qRows}</table>${followups}${extra}
@@ -196,7 +241,14 @@ ${metaTable}
 </main></body></html>`;
   const file = path.join(dir, 'interview-report.html');
   fs.writeFileSync(file, html);
-  fs.writeFileSync(path.join(dir, 'interview-data.json'), JSON.stringify({ run, result }, null, 2));
+  // Keep the inputs needed to regenerate this report after eval.json exists.
+  // The evaluator result is passed through meta.eval for rendering only and is
+  // not persisted here, so this file stays a stable report input.
+  const { eval: _evalData, ...persistedMeta } = meta;
+  fs.writeFileSync(
+    path.join(dir, 'interview-data.json'),
+    JSON.stringify({ run, result, expected, meta: persistedMeta }, null, 2),
+  );
   return file;
 }
-module.exports = { writeQaReport, transcriptSourceLabel };
+module.exports = { writeQaReport, transcriptSourceLabel, modelFamily, personaJudgeWarning };
