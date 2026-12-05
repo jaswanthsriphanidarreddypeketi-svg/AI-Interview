@@ -5,6 +5,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "eval"))
@@ -204,6 +205,45 @@ class EvaluationTests(unittest.TestCase):
         self.assertTrue(result["stamp"]["estimatedTokenUsage"]["estimated"])
         self.assertIn("estimatedTokens", result["budget"])
         self.assertNotIn("tokenUsage", result["stamp"])
+
+    def test_turn_records_the_text_each_metric_received(self):
+        data = self.rubric([])
+        judge = StubJudge([])
+        judge.supports_metrics = True
+        judge.model = object()
+
+        def fake_score(metric, metric_input, metric_output):
+            return {"score": 1.0, "reason": "ok", "passed": True}
+
+        with mock.patch.object(run_eval.metrics_mod, "build_geval", side_effect=lambda name, model: name), \
+             mock.patch.object(run_eval.metrics_mod, "score_geval", side_effect=fake_score), \
+             mock.patch.object(run_eval.metrics_mod, "build_whole_metrics", return_value={}):
+            result = run_eval.evaluate_conversation(
+                conversation(clean_turns()), prompt_text=PROMPT, rubric=data, judge=judge,
+            )
+        self.assertTrue(result["turns"])
+        first = result["turns"][0]
+        self.assertEqual(first["i"], 2)
+        self.assertEqual(first["interviewerIds"], [2])
+        self.assertEqual(first["kinds"], ["question"])
+        self.assertEqual(first["ackSource"], "ackText")
+        self.assertEqual(first["inputs"]["specific_acknowledgement"]["input"], "I'm doing well, thank you.")
+        self.assertEqual(first["inputs"]["specific_acknowledgement"]["actualOutput"], "Thanks for sharing.")
+        self.assertEqual(
+            first["inputs"]["follow_through"]["actualOutput"],
+            "Thanks for sharing. Tell me about your testing background.",
+        )
+        self.assertIn("I'm doing well, thank you.", first["inputs"]["faithfulness_to_candidate"]["input"])
+
+        grouped = result["turns"][1]
+        self.assertEqual(grouped["i"], 4)
+        self.assertEqual(grouped["interviewerIds"], [4, 5])
+        self.assertEqual(grouped["kinds"], ["ack", "question"])
+        self.assertEqual(grouped["ackSource"], "ackTurn")
+        self.assertEqual(grouped["inputs"]["specific_acknowledgement"]["actualOutput"],
+                         "Nice, that's relevant experience.")
+        self.assertIn("How do you decide what to automate?",
+                      grouped["inputs"]["follow_through"]["actualOutput"])
 
     def test_output_has_no_persona_or_resume_keys(self):
         data = self.rubric([rule("one", text="Ask one question.", source="Ask one question per turn.")])

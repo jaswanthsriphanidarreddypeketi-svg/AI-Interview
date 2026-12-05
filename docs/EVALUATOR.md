@@ -88,6 +88,17 @@ clean.
   `evidenceTurns`.
 - `rules`: one row per rubric rule (`followed`/`violated`/`not_applicable`,
   plus `uncertain` on a tie).
+- `turns`: one row per interviewer response group (all interviewer turns between
+  two candidate turns). Each row records `interviewerIds`, `kinds`,
+  `ackSource`, `scores`, `reasons`, and `inputs`. `inputs` maps each metric to
+  the exact `input` and `actualOutput` text it received, for audit:
+  - `specific_acknowledgement` and `professional_tone` receive the ack text:
+    joined `ackText` fields, otherwise the ack-bubble text, otherwise the whole
+    response when the group has no separate acknowledgement.
+  - `follow_through` receives the whole response, including the next question.
+  - `faithfulness_to_candidate` receives the full prior conversation, not only
+    the immediately previous answer, so a reference to an earlier answer is not
+    treated as invented.
 - `jobQuality`: mean and spread for the per-adjacency DeepEval metrics.
 - `wholeConversation`: `RoleAdherence`, `ConversationCompleteness`,
   `KnowledgeRetention`, `TurnRelevancy` scores. These use DeepEval's own

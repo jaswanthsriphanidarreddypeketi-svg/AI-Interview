@@ -13,23 +13,29 @@ import _env  # noqa: F401 - configures telemetry/cache before deepeval loads
 JOB_METRICS = {
     "specific_acknowledgement": {
         "criteria": (
-            "The interviewer's reply specifically acknowledges the concrete content of the "
-            "candidate's previous answer. A generic 'thanks' or 'great' alone is not specific."
+            "The interviewer's acknowledgement specifically references the concrete content of the "
+            "candidate's previous answer. A generic 'thanks' or 'great' alone is not specific. "
+            "The acknowledgement is scored separately from the next question."
         ),
         "steps": [
-            "Read the candidate's previous answer and the interviewer's reply.",
-            "Identify whether the reply refers to a concrete detail, example, or claim from the answer.",
+            "Read the candidate's previous answer and the interviewer's acknowledgement.",
+            "Identify whether the acknowledgement refers to a concrete detail, example, or claim "
+            "from the answer.",
             "Score 1 when at least one concrete detail is acknowledged; score 0 for generic filler.",
         ],
     },
     "faithfulness_to_candidate": {
         "criteria": (
             "The interviewer does not misstate, exaggerate, or invent what the candidate said. "
-            "Questions and summaries must be grounded in the candidate's previous answer."
+            "Questions and summaries must be grounded in the candidate's statements across the "
+            "prior conversation, not only the immediately previous answer."
         ),
         "steps": [
-            "Compare every claim the interviewer attributes to the candidate with the answer.",
-            "Mark a violation when a summary adds a fact, title, number, or skill the candidate did not say.",
+            "Read the prior conversation and the interviewer's reply.",
+            "Compare every claim the interviewer attributes to the candidate with everything the "
+            "candidate said earlier, including answers from earlier turns.",
+            "Mark a violation only when a summary adds a fact, title, number, or skill the "
+            "candidate never said anywhere in the prior conversation.",
             "Score 1 when the reply is faithful; score 0 when it invents or misstates a fact.",
         ],
     },
@@ -78,10 +84,10 @@ def build_geval(name: str, model):
     )
 
 
-def score_geval(metric, candidate_text: str, interviewer_text: str) -> dict:
+def score_geval(metric, metric_input: str, metric_output: str) -> dict:
     from deepeval.test_case import LLMTestCase
 
-    case = LLMTestCase(input=candidate_text, actual_output=interviewer_text)
+    case = LLMTestCase(input=metric_input, actual_output=metric_output)
     metric.measure(case)
     return {
         "score": float(metric.score if metric.score is not None else 0.0),
@@ -93,30 +99,95 @@ def score_geval(metric, candidate_text: str, interviewer_text: str) -> dict:
 JOB_KINDS = {"question", "ack", "unknown"}
 
 
-def adjacencies(conversation) -> list[dict]:
-    """One row per eligible interviewer turn that follows a candidate answer.
+def _turn_line(turn) -> str:
+    return f"[{turn.get('i')}] {turn.get('speaker')}/{turn.get('kind')}: {turn.get('text')}"
 
-    Only question/ack/unknown turns are scored. When a turn carries ``ackText``,
-    that is the acknowledgement text; otherwise the turn's ``text`` is used.
+
+def _ack_text(group, response_text: str) -> tuple[str, str]:
+    """Return (ack text, source) for an interviewer response group.
+
+    Priority:
+    1. joined ``ackText`` fields (the producer splits an ack from a question);
+    2. joined text of ``kind="ack"`` bubbles;
+    3. the whole response when the group has no separate acknowledgement.
+
+    The last fallback avoids pretending a question-only response had an ack.
+    """
+    fields = [str(item.get("ackText")).strip() for item in group if str(item.get("ackText") or "").strip()]
+    if fields:
+        return " ".join(fields), "ackText"
+    bubbles = [
+        str(item.get("text") or "").strip()
+        for item in group
+        if item.get("kind") == "ack" and str(item.get("text") or "").strip()
+    ]
+    if bubbles:
+        return " ".join(bubbles), "ackTurn"
+    return response_text, "response"
+
+
+def adjacencies(conversation) -> list[dict]:
+    """Group interviewer turns between two candidate turns into one response.
+
+    A response row contains:
+    - ``candidate_text``: the candidate answer being responded to
+    - ``response_text``: every eligible interviewer turn in the group, joined
+    - ``ack_text``: the group's ``ackText`` (joined), the ack-bubble text, or
+      ``response_text`` when no separate acknowledgement exists
+    - ``ack_source``: ``ackText``, ``ackTurn``, or ``response``
+    - ``prior_conversation``: every turn before the response, so faithfulness
+      can see earlier answers instead of only the immediately previous one
     """
     turns = conversation.get("turns") or []
     rows = []
-    last_candidate = None
-    for turn in turns:
-        if turn.get("speaker") == "candidate":
-            last_candidate = turn
-        elif turn.get("speaker") == "interviewer" and last_candidate is not None:
-            if turn.get("kind") not in JOB_KINDS:
-                continue
-            text = turn.get("ackText") or turn.get("text")
+    i = 0
+    total = len(turns)
+    while i < total:
+        turn = turns[i]
+        if turn.get("speaker") != "candidate":
+            i += 1
+            continue
+        candidate = turn
+        group = []
+        group_positions = []
+        j = i + 1
+        while j < total and turns[j].get("speaker") != "candidate":
+            item = turns[j]
+            if item.get("speaker") == "interviewer" and item.get("kind") in JOB_KINDS:
+                group.append(item)
+                group_positions.append(j)
+            j += 1
+        if group:
+            response_text = " ".join(str(item.get("text") or "") for item in group).strip()
+            ack_text, ack_source = _ack_text(group, response_text)
+            first_pos = group_positions[0]
             rows.append({
-                "candidate_i": last_candidate.get("i"),
-                "interviewer_i": turn.get("i"),
-                "candidate_text": str(last_candidate.get("text") or ""),
-                "interviewer_text": str(text or ""),
-                "kind": turn.get("kind"),
+                "candidate_i": candidate.get("i"),
+                "interviewer_i": group[0].get("i"),
+                "interviewer_ids": [item.get("i") for item in group],
+                "candidate_text": str(candidate.get("text") or ""),
+                "response_text": response_text,
+                "ack_text": ack_text,
+                "ack_source": ack_source,
+                "prior_conversation": "\n".join(_turn_line(item) for item in turns[:first_pos]),
+                "kinds": [item.get("kind") for item in group],
             })
+        i = j
     return rows
+
+
+def metric_inputs(name: str, row: dict) -> tuple[str, str]:
+    """Return (input, actual_output) for one job metric and one response row.
+
+    - ``faithfulness_to_candidate`` sees the whole prior conversation.
+    - ``specific_acknowledgement`` and ``professional_tone`` see the ack text.
+    - ``follow_through`` sees the whole response, including the next question.
+    """
+    if name == "faithfulness_to_candidate":
+        return row.get("prior_conversation", ""), row.get("response_text", "")
+    if name in ("specific_acknowledgement", "professional_tone"):
+        return row.get("candidate_text", ""), row.get("ack_text", "")
+    return row.get("candidate_text", ""), row.get("response_text", "")
 
 
 def build_conversational_test_case(conversation, prompt_text: str):

@@ -119,9 +119,10 @@ def _rule_cache_payload(rule, conversation, judge, rubric, run_index: int) -> di
     }
 
 
-def _metric_cache_payload(name, row, judge, rubric, run_index: int) -> dict:
+def _metric_cache_payload(name, metric_input, metric_output, judge, rubric, run_index: int) -> dict:
     return {
-        "transcript": [row.get("candidate_text"), row.get("interviewer_text")],
+        "input": metric_input,
+        "actualOutput": metric_output,
         "metric": name,
         "model": getattr(judge, "model_name", None),
         "promptHash": rubric.get("promptHash"),
@@ -263,27 +264,41 @@ def evaluate_conversation(
                 notes.append(f"Could not initialise metric {name}: {type(exc).__name__}")
         for row in metrics_mod.adjacencies(conversation):
             turn_id = row["interviewer_i"]
-            if turn_id in tainted:
+            group_ids = row.get("interviewer_ids") or [turn_id]
+            group_status = [stt.get(i, "unknown") for i in group_ids]
+            if "tainted" in group_status:
                 continue
             entry = {
                 "i": turn_id,
-                "kind": row.get("kind"),
-                "sttStatus": stt.get(turn_id, "unknown"),
+                "interviewerIds": group_ids,
+                "kinds": row.get("kinds") or [],
+                "sttStatus": "unknown" if "unknown" in group_status else "clean",
+                "ackSource": row.get("ack_source"),
+                "inputs": {},
                 "scores": {},
                 "reasons": {},
             }
             for name, metric in built.items():
+                metric_input, metric_output = metrics_mod.metric_inputs(name, row)
+                metric_input = sanitize_text(metric_input, interview_url)
+                metric_output = sanitize_text(metric_output, interview_url)
+                entry["inputs"][name] = {
+                    "input": metric_input,
+                    "actualOutput": metric_output,
+                }
                 runs = []
                 try:
                     for run_index in range(repeat):
                         key = None
                         if cache is not None:
-                            key = cache_key(_metric_cache_payload(name, row, judge, rubric, run_index))
+                            key = cache_key(_metric_cache_payload(
+                                name, metric_input, metric_output, judge, rubric, run_index,
+                            ))
                             hit = cache.get(key)
                             if hit is not None:
                                 runs.append(hit)
                                 continue
-                        result = metrics_mod.score_geval(metric, row["candidate_text"], row["interviewer_text"])
+                        result = metrics_mod.score_geval(metric, metric_input, metric_output)
                         result["reason"] = sanitize_text(result["reason"], interview_url)
                         if cache is not None:
                             cache.put(key, result)
