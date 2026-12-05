@@ -79,6 +79,8 @@ npm run eval -- --in reports/interview-<time>/conversation.json `
 - DeepEval telemetry is disabled and its cache stays in the gitignored `eval/.cache/`.
 - Tests (no network): `npm run eval:contract:test`. Full design and privacy notes:
   [`docs/EVALUATOR.md`](docs/EVALUATOR.md).
+- Local runs load a gitignored `.env` when present (`scripts/load-env.js`); real environment
+  variables win. Put `OPENROUTER_API_KEY=...` there instead of exporting it every session.
 
 ## Known limits
 - Selectors in the config are placeholders until `discover` is run.

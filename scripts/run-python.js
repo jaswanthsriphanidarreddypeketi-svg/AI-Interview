@@ -4,6 +4,8 @@
 const path = require('path');
 const { spawnSync } = require('child_process');
 
+require('./load-env').loadEnv();
+
 function candidates() {
   const out = [];
   if (process.env.PYTHON) out.push(process.env.PYTHON);

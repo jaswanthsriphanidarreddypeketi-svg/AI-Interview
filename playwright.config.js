@@ -2,6 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const { defineConfig } = require('@playwright/test');
 
+// Local runs: load .env when present (no-op in CI). Real environment variables win.
+require('./scripts/load-env').loadEnv();
+
 // Optional: a real speech recording the fake microphone will "speak" (so the AI hears an answer).
 // 16-bit PCM WAV, 48 kHz, mono. See README.
 const answer = path.join(__dirname, 'fixtures', 'answer.wav');
