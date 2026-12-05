@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from deterministic import CATALOG, catalog_summary
@@ -189,6 +190,30 @@ def validate_rubric(data, prompt_text: str | None = None) -> dict:
     return {"ok": not errors, "errors": errors, "warnings": warnings, "rubric": rubric}
 
 
+def _prompt_units(prompt_text: str) -> list[str]:
+    raw = re.split(r"(?<=[.!?;])\s+|\n+", str(prompt_text or ""))
+    units = [part.strip(" \t-*") for part in raw if part.strip()]
+    return [unit for unit in units if unit]
+
+
+def _ratio(a: str, b: str) -> float:
+    return SequenceMatcher(None, _collapse(a), _collapse(b)).ratio()
+
+
+def _repair_source(source: str, prompt_text: str) -> tuple[str | None, str]:
+    """Return (source, action). action is 'kept', 'repaired', or 'dropped'."""
+    if _collapse(source) in _collapse(prompt_text):
+        return source, "kept"
+    best = None
+    for unit in _prompt_units(prompt_text):
+        ratio = _ratio(source, unit)
+        if best is None or ratio > best[0]:
+            best = (ratio, unit)
+    if best and best[0] >= 0.8:
+        return best[1], "repaired"
+    return None, "dropped"
+
+
 def generate_rubric(prompt_text: str, judge) -> dict:
     prompt = build_rubric_prompt(prompt_text)
     try:
@@ -201,8 +226,44 @@ def generate_rubric(prompt_text: str, judge) -> dict:
         raise RubricError("invalid_judge_json", str(exc)) from exc
     if not isinstance(data.get("rules"), list):
         raise RubricError("invalid_rubric", ["judge response has no rules array"])
+
+    # The judge sometimes paraphrases a source. Keep valid rules, repair near
+    # matches to a real prompt sentence, and drop the rest instead of discarding
+    # the whole rubric.
+    kept = []
+    notes = []
+    for idx, rule in enumerate(data["rules"]):
+        if not isinstance(rule, dict):
+            notes.append(f"rules[{idx}] dropped: not an object")
+            continue
+        rid = rule.get("id")
+        source = rule.get("source")
+        if not isinstance(source, str) or not source.strip():
+            notes.append(f"rules[{idx}] ({rid!r}) dropped: missing source")
+            continue
+        repaired, action = _repair_source(source, prompt_text)
+        if repaired is None:
+            notes.append(f"rules[{idx}] ({rid!r}) dropped: source is not in the prompt")
+            continue
+        if action == "repaired":
+            rule = {**rule, "source": repaired, "needsReview": True}
+            notes.append(f"rules[{idx}] ({rid!r}) repaired source to a prompt sentence")
+        kept.append(rule)
+
+    if not kept:
+        raise RubricError("invalid_rubric", ["no rule had a source found in the prompt"])
+    if notes:
+        existing = data.get("notes")
+        if isinstance(existing, list):
+            data["notes"] = [str(item) for item in existing] + notes
+        elif existing:
+            data["notes"] = [str(existing)] + notes
+        else:
+            data["notes"] = notes
+
     data = {
         **data,
+        "rules": kept,
         "reviewed": False,
         "rubricVersion": data.get("rubricVersion", 1),
         "promptHash": prompt_hash(prompt_text),

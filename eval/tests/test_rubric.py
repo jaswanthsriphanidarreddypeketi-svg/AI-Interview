@@ -122,5 +122,32 @@ class RubricTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "duplicate_key")
 
 
+    def test_generate_drops_invalid_source_rule(self):
+        judge = StubJudge([{"rules": [
+            rule("one-question", check="deterministic:max_one_question_per_turn"),
+            rule("bogus", text="An invented rule.", source="This sentence is not in the prompt at all."),
+        ]}])
+        data = rubric_mod.generate_rubric(PROMPT, judge)
+        self.assertEqual([item["id"] for item in data["rules"]], ["one-question"])
+        self.assertTrue(any("dropped" in note for note in data["notes"]))
+
+    def test_generate_repairs_near_miss_source(self):
+        judge = StubJudge([{"rules": [
+            rule("one-question", source="Ask a single question per turn."),
+        ]}])
+        data = rubric_mod.generate_rubric(PROMPT, judge)
+        self.assertEqual(data["rules"][0]["source"], "Ask one question per turn.")
+        self.assertTrue(data["rules"][0]["needsReview"])
+        self.assertTrue(any("repaired" in note for note in data["notes"]))
+
+    def test_generate_fails_when_no_source_is_found(self):
+        judge = StubJudge([{"rules": [
+            rule("bogus", source="This sentence is not in the prompt at all."),
+        ]}])
+        with self.assertRaises(rubric_mod.RubricError) as ctx:
+            rubric_mod.generate_rubric(PROMPT, judge)
+        self.assertEqual(ctx.exception.code, "invalid_rubric")
+
+
 if __name__ == "__main__":
     unittest.main()

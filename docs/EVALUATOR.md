@@ -90,15 +90,21 @@ clean.
   plus `uncertain` on a tie).
 - `jobQuality`: mean and spread for the per-adjacency DeepEval metrics.
 - `wholeConversation`: `RoleAdherence`, `ConversationCompleteness`,
-  `KnowledgeRetention`, `TurnRelevancy` scores.
+  `KnowledgeRetention`, `TurnRelevancy` scores. These use DeepEval's own
+  built-in templates and prompts with the judge model; they are not derived from
+  the rubric and can disagree with rule-level verdicts. Treat them as a second,
+  independent signal.
 - `categories`, `hardViolations`, `notApplicable`, `sttGuard`, `coverage`,
   `budget`, `notes`, and a `stamp` with judge model, DeepEval version, prompt
-  hash, rubric version, token usage, and estimated cost.
+  hash, rubric version, estimated token usage (`stamp.estimatedTokenUsage`), and
+  estimated cost. Token counts are labelled estimated because providers may not
+  return exact usage.
 
 Status rules: `skip` when there is nothing to judge (no candidate turns, all
 candidate text is `textSource="intended"`, or no key); `fail` only with
-`--strict` and a hard violation; `warn` for any hard violation, low metric score,
-uncertain verdict, or partial/budget-stopped run; otherwise `pass`.
+`--strict` and a hard violation; `warn` for any hard violation (including a
+deterministic hard failure with no judge key), low metric score, uncertain
+verdict, or partial/budget-stopped run; otherwise `pass`.
 
 ## Privacy and telemetry
 

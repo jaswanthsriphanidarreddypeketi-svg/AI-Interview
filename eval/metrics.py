@@ -90,8 +90,15 @@ def score_geval(metric, candidate_text: str, interviewer_text: str) -> dict:
     }
 
 
+JOB_KINDS = {"question", "ack", "unknown"}
+
+
 def adjacencies(conversation) -> list[dict]:
-    """One row per interviewer turn that follows a candidate answer."""
+    """One row per eligible interviewer turn that follows a candidate answer.
+
+    Only question/ack/unknown turns are scored. When a turn carries ``ackText``,
+    that is the acknowledgement text; otherwise the turn's ``text`` is used.
+    """
     turns = conversation.get("turns") or []
     rows = []
     last_candidate = None
@@ -99,11 +106,14 @@ def adjacencies(conversation) -> list[dict]:
         if turn.get("speaker") == "candidate":
             last_candidate = turn
         elif turn.get("speaker") == "interviewer" and last_candidate is not None:
+            if turn.get("kind") not in JOB_KINDS:
+                continue
+            text = turn.get("ackText") or turn.get("text")
             rows.append({
                 "candidate_i": last_candidate.get("i"),
                 "interviewer_i": turn.get("i"),
                 "candidate_text": str(last_candidate.get("text") or ""),
-                "interviewer_text": str(turn.get("text") or ""),
+                "interviewer_text": str(text or ""),
                 "kind": turn.get("kind"),
             })
     return rows

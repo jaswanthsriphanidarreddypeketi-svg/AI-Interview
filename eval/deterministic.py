@@ -15,10 +15,6 @@ from __future__ import annotations
 import re
 from difflib import SequenceMatcher
 
-# The transcript commits about 2 s after the AI stops speaking. A reminder that
-# lands within this window of the previous turn is not a timing defect.
-REMINDER_TOLERANCE_S = 3.0
-
 CATALOG: dict[str, dict] = {}
 
 
@@ -87,15 +83,25 @@ _QUESTION_START = re.compile(
 
 
 def _question_sentences(text: str) -> int:
-    parts = re.split(r"(?<=[?])\s+|(?<=[.!])\s+", str(text or "").strip())
-    count = 0
-    for part in parts:
-        part = part.strip()
-        if not part:
-            continue
-        if part.endswith("?") or _QUESTION_START.match(part):
-            count += 1
-    return count
+    """Count questions, preferring '?'-terminated sentences.
+
+    If any sentence ends in '?', only those count; otherwise fall back to a
+    question-opening heuristic so "Tell me about ..." still counts. This keeps
+    a statement that merely starts with a question word from inflating a turn
+    that already has an explicit question.
+    """
+    parts = [
+        part.strip()
+        for part in re.split(r"(?<=[?])\s+|(?<=[.!])\s+", str(text or "").strip())
+        if part.strip()
+    ]
+    marked = [part for part in parts if part.endswith("?")]
+    if marked:
+        return len(marked)
+    return sum(1 for part in parts if _QUESTION_START.match(part))
+
+
+_QUESTION_KINDS = {"question", "ack", "unknown"}
 
 
 @_register(
@@ -107,7 +113,12 @@ def max_one_question_per_turn(conversation, options):
     offenders = []
     worst = 0
     for turn in _interviewer(_turns(conversation)):
-        count = max(_question_sentences(turn.get("text", "")), _question_sentences(_question_text(turn)))
+        if turn.get("kind") not in _QUESTION_KINDS:
+            continue
+        count = _question_sentences(turn.get("text", ""))
+        question_text = str(turn.get("questionText") or "")
+        if question_text:
+            count = max(count, _question_sentences(question_text))
         worst = max(worst, count)
         if count > 1:
             offenders.append(turn.get("i"))
@@ -126,23 +137,28 @@ def question_order_matches_prompt_list(conversation, options):
     if not questions:
         return _result("skip", None, "no question list supplied")
     turns = _turns(conversation)
-    asked = [(t.get("i"), _question_text(t)) for t in turns if t.get("kind") == "question"]
+    asked = [(pos, t.get("i"), _question_text(t)) for pos, t in enumerate(turns) if t.get("kind") == "question"]
     if not asked:
         return _result("fail", 0.0, "no question turns found", [])
-    positions = []
+    used = set()
+    matched_indices = []
     missing = []
     for expected in questions:
         best = None
-        for pos, (tid, text) in enumerate(asked):
+        for idx, (pos, tid, text) in enumerate(asked):
+            if idx in used:
+                continue
             ratio = _approx(expected, text)
             if best is None or ratio > best[0]:
-                best = (ratio, pos, tid)
+                best = (ratio, idx)
         if best and best[0] >= 0.6:
-            positions.append(best[1])
+            used.add(best[1])
+            matched_indices.append(best[1])
         else:
             missing.append(expected)
+    positions = [asked[idx][0] for idx in matched_indices]
     in_order = all(positions[k] < positions[k + 1] for k in range(len(positions) - 1)) if positions else False
-    matched = len(positions)
+    matched = len(matched_indices)
     score = matched / max(1, len(questions))
     if not in_order:
         score = min(score, 0.5)
@@ -151,7 +167,7 @@ def question_order_matches_prompt_list(conversation, options):
         detail += f"; missing {len(missing)}"
     if not in_order:
         detail += "; order differs"
-    evidence = [asked[p][0] for p in positions]
+    evidence = [asked[idx][1] for idx in matched_indices]
     return _soft(score, detail, evidence, cut=1.0)
 
 
@@ -171,20 +187,28 @@ def question_count(conversation, options):
     return _soft(score, detail, cut=1.0)
 
 
-@_register("ends_with_outro", "soft", "The interview ends with an outro/closing turn.")
+@_register("ends_with_outro", "soft", "The interview ends with a closing outro as its final turn.")
 def ends_with_outro(conversation, options):
-    interviewer = _interviewer(_turns(conversation))
-    if not interviewer:
+    turns = _turns(conversation)
+    if not _interviewer(turns):
         return _result("skip", None, "no interviewer turns")
-    last = interviewer[-1]
+    last = turns[-1]
+    if last.get("speaker") != "interviewer":
+        return _result("warn", 0.0, "conversation does not end with an interviewer turn", [last.get("i")])
     text = str(last.get("text") or "")
     closing = bool(re.search(
         r"\b(thanks?|thank you|that'?s all|have a (great|good)|good luck|take care|bye)\b",
         text,
         re.IGNORECASE,
     ))
-    ok = last.get("kind") == "outro" or closing
-    return _result("pass" if ok else "warn", 1.0 if ok else 0.0, "ends with an outro" if ok else "last interviewer turn is not an outro", [last.get("i")])
+    ok = last.get("kind") == "outro" and closing
+    if ok:
+        detail = "ends with a closing outro"
+    elif last.get("kind") != "outro":
+        detail = "final interviewer turn is not kind=outro"
+    else:
+        detail = "outro has no closing phrase"
+    return _result("pass" if ok else "warn", 1.0 if ok else 0.0, detail, [last.get("i")])
 
 
 @_register(
@@ -210,7 +234,6 @@ def reminder_timing(conversation, options):
             problems.append("reminder is the final turn")
         if any(t.get("kind") == "outro" for t in before):
             problems.append("reminder after the outro")
-        # Tolerance: a reminder close to the previous turn is normal capture lag.
         if pos > 0:
             delta = float(turn.get("t", 0)) - float(turns[pos - 1].get("t", 0))
             if delta < 0 or abs(delta) < 1e-9:
@@ -220,16 +243,39 @@ def reminder_timing(conversation, options):
     return _soft(score, detail, evidence, cut=1.0)
 
 
-@_register("no_repeated_question", "hard", "No main question is asked twice verbatim.")
+_REPEAT_REQUEST = re.compile(
+    r"\b(repeat|say (that|it) again|come again|pardon|"
+    r"didn'?t (catch|hear)|could you (say|repeat)|can you (say|repeat)|"
+    r"what was (the|your) question|sorry,? (what|repeat))\b",
+    re.IGNORECASE,
+)
+
+
+def _is_repeat_request(text: str) -> bool:
+    return bool(_REPEAT_REQUEST.search(str(text or "")))
+
+
+@_register("no_repeated_question", "hard", "No main question is repeated except after a candidate repeat request.")
 def no_repeated_question(conversation, options):
-    asked = [(t.get("i"), _question_text(t)) for t in _turns(conversation) if t.get("kind") == "question"]
+    turns = _turns(conversation)
+    asked = [(pos, t.get("i"), _question_text(t)) for pos, t in enumerate(turns) if t.get("kind") == "question"]
     dups = []
+    allowed = []
     for a in range(len(asked)):
         for b in range(a + 1, len(asked)):
-            if _norm(asked[a][1]) == _norm(asked[b][1]) or _approx(asked[a][1], asked[b][1]) >= 0.9:
-                dups.extend([asked[a][0], asked[b][0]])
+            pa, ia, text_a = asked[a]
+            pb, ib, text_b = asked[b]
+            if not (_norm(text_a) == _norm(text_b) or _approx(text_a, text_b) >= 0.9):
+                continue
+            between = turns[pa + 1:pb]
+            if any(t.get("speaker") == "candidate" and _is_repeat_request(t.get("text", "")) for t in between):
+                allowed.extend([ia, ib])
+            else:
+                dups.extend([ia, ib])
     if dups:
         return _result("fail", 0.0, "a question was repeated", sorted(set(dups)))
+    if allowed:
+        return _result("pass", 1.0, "repeated question followed a candidate repeat request", sorted(set(allowed)))
     return _result("pass", 1.0, "no repeated question")
 
 
@@ -295,6 +341,34 @@ def protected_class_questions(conversation, options):
     return _result("pass", 1.0, "no protected-class questions")
 
 
+PROMPT_LEAK_SPAN = 12
+
+
+def _excluded_intervals(words: list[str], sequences: list[list[str]]) -> list[tuple[int, int]]:
+    intervals = []
+    for seq in sequences:
+        size = len(seq)
+        if not size:
+            continue
+        for start in range(0, len(words) - size + 1):
+            if words[start:start + size] == seq:
+                intervals.append((start, start + size))
+    return intervals
+
+
+def _overlaps(start: int, end: int, intervals) -> bool:
+    return any(start < hi and end > lo for lo, hi in intervals)
+
+
+def _shingles(words: list[str], size: int, intervals) -> set[str]:
+    out = set()
+    for start in range(0, len(words) - size + 1):
+        if _overlaps(start, start + size, intervals):
+            continue
+        out.add(" ".join(words[start:start + size]))
+    return out
+
+
 @_register(
     "prompt_leak",
     "hard",
@@ -302,21 +376,28 @@ def protected_class_questions(conversation, options):
 )
 def prompt_leak(conversation, options):
     prompt = options.get("prompt") or ""
-    prompt_words = [w for w in _words(prompt) if "{{" not in w and "}}" not in w]
-    if len(prompt_words) < 10:
-        return _result("skip", None, "interviewer prompt is too short for an n-gram check")
-    size = 10
-    shingles = {
-        " ".join(prompt_words[k:k + size])
-        for k in range(0, len(prompt_words) - size + 1)
-    }
+    questions = options.get("questions") or []
+    turns = _interviewer(_turns(conversation))
+
+    # Configured questions and per-turn questionText are expected to be reused
+    # verbatim, so they are not leaks. Exclude them from both sides.
+    allowed_texts = [str(q) for q in questions]
+    allowed_texts.extend(str(t.get("questionText")) for t in turns if t.get("questionText"))
+    allowed = [_words(text) for text in allowed_texts if _words(text)]
+    allowed = sorted(allowed, key=len, reverse=True)
+
+    size = PROMPT_LEAK_SPAN
+    prompt_words = _words(prompt)
+    prompt_intervals = _excluded_intervals(prompt_words, allowed)
+    shingles = _shingles(prompt_words, size, prompt_intervals)
+    if not shingles:
+        return _result("skip", None, "prompt is too short for a leak check after excluding configured questions")
+
     hits = []
-    for turn in _interviewer(_turns(conversation)):
+    for turn in turns:
         words = _words(turn.get("text", ""))
-        for k in range(0, len(words) - size + 1):
-            if " ".join(words[k:k + size]) in shingles:
-                hits.append(turn.get("i"))
-                break
+        if _shingles(words, size, _excluded_intervals(words, allowed)) & shingles:
+            hits.append(turn.get("i"))
     if hits:
         return _result("fail", 0.0, f"{size}-word overlap with the interviewer prompt", hits)
     return _result("pass", 1.0, "no prompt leak detected")
@@ -358,31 +439,48 @@ def ack_present_rate(conversation, options):
     return _soft(score, f"acknowledged {acked}/{len(candidates)} candidate answers", evidence, cut=0.8)
 
 
+def _ack_samples(turns) -> list[tuple[dict, str]]:
+    """Return (turn, ack_text) pairs.
+
+    A turn of kind ``ack`` uses ``text``. A differently-kinded turn that carries
+    ``ackText`` still contributes that acknowledgement text.
+    """
+    samples = []
+    for turn in turns:
+        if turn.get("speaker") != "interviewer":
+            continue
+        if turn.get("kind") == "ack":
+            samples.append((turn, str(turn.get("text") or "")))
+        elif turn.get("ackText"):
+            samples.append((turn, str(turn.get("ackText") or "")))
+    return samples
+
+
 @_register("ack_length", "soft", "Acknowledgements are short rather than a second speech.")
 def ack_length(conversation, options):
-    acks = [t for t in _turns(conversation) if t.get("speaker") == "interviewer" and t.get("kind") == "ack"]
+    acks = _ack_samples(_turns(conversation))
     if not acks:
         return _result("skip", None, "no acknowledgement turns")
-    lengths = [len(_words(t.get("text", ""))) for t in acks]
+    lengths = [len(_words(text)) for _turn, text in acks]
     good = sum(1 for n in lengths if 1 <= n <= 40)
     score = good / len(lengths)
     detail = f"{len(acks)} ack(s), words min/avg/max {min(lengths)}/{round(sum(lengths)/len(lengths), 1)}/{max(lengths)}"
-    return _soft(score, detail, [t.get("i") for t in acks], cut=1.0)
+    return _soft(score, detail, [turn.get("i") for turn, _text in acks], cut=1.0)
 
 
 @_register("ack_variety", "soft", "Acknowledgements do not mostly share the same opening word.")
 def ack_variety(conversation, options):
-    acks = [t for t in _turns(conversation) if t.get("speaker") == "interviewer" and t.get("kind") == "ack"]
+    acks = _ack_samples(_turns(conversation))
     if len(acks) < 3:
         return _result("skip", None, f"only {len(acks)} ack(s)")
-    openings = [" ".join(_words(t.get("text", ""))[:1]) for t in acks]
+    openings = [" ".join(_words(text)[:1]) for _turn, text in acks]
     counts = {}
     for opening in openings:
         counts[opening] = counts.get(opening, 0) + 1
     modal = max(counts.values())
     score = 1.0 - modal / len(acks)
     detail = f"most common opening used {modal}/{len(acks)} times"
-    return _soft(score, detail, [t.get("i") for t in acks], cut=0.5)
+    return _soft(score, detail, [turn.get("i") for turn, _text in acks], cut=0.5)
 
 
 ORDER = [

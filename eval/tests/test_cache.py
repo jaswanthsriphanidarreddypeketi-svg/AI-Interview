@@ -11,7 +11,17 @@ sys.path.insert(0, str(ROOT / "eval"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import judge as judge_mod  # noqa: E402
+import run_eval  # noqa: E402
 from cache import JudgeCache, cache_key  # noqa: E402
+from helpers import (  # noqa: E402
+    PROMPT,
+    StubJudge,
+    clean_turns,
+    conversation,
+    reviewed_rubric,
+    rule,
+    verdict,
+)
 from jsonutil import sanitize_text  # noqa: E402
 
 
@@ -30,6 +40,41 @@ class CacheTests(unittest.TestCase):
         a = cache_key({"rule": "one"})
         b = cache_key({"rule": "two"})
         self.assertNotEqual(a, b)
+
+
+class RepeatCacheTests(unittest.TestCase):
+    def test_repeat_two_with_cache_makes_two_independent_calls(self):
+        rubric = reviewed_rubric(PROMPT, [
+            rule("one", text="Ask one question per turn.", source="Ask one question per turn."),
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = JudgeCache(tmp)
+            first = StubJudge([verdict("followed"), verdict("violated")])
+            result = run_eval.evaluate_conversation(
+                conversation(clean_turns()), prompt_text=PROMPT, rubric=rubric,
+                judge=first, repeat=2, cache=cache,
+            )
+            self.assertEqual(first.calls, 2)
+            self.assertEqual(len(list(Path(tmp).glob("*.json"))), 2)
+            self.assertTrue(result["rules"][0]["uncertain"])
+
+            second = StubJudge([])  # raises if it is ever called
+            cached = run_eval.evaluate_conversation(
+                conversation(clean_turns()), prompt_text=PROMPT, rubric=rubric,
+                judge=second, repeat=2, cache=cache,
+            )
+            self.assertEqual(second.calls, 0)
+            self.assertEqual(cached["rules"][0]["verdict"], "uncertain")
+
+    def test_payload_includes_prompt_version_and_repeat_index(self):
+        rubric = reviewed_rubric(PROMPT, [rule("one")])
+        judge = StubJudge([])
+        conv = conversation(clean_turns())
+        payload = run_eval._rule_cache_payload(rubric["rules"][0], conv, judge, rubric, 0)
+        other = run_eval._rule_cache_payload(rubric["rules"][0], conv, judge, rubric, 1)
+        self.assertEqual(payload["judgePromptVersion"], judge_mod.JUDGE_PROMPT_VERSION)
+        self.assertEqual(payload["runIndex"], 0)
+        self.assertNotEqual(cache_key(payload), cache_key(other))
 
 
 class SanitizeTests(unittest.TestCase):

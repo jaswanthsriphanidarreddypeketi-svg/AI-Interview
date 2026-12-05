@@ -27,6 +27,7 @@ import metrics as metrics_mod
 import rubric as rubric_mod
 from cache import JudgeCache, cache_key
 from judge import (
+    JUDGE_PROMPT_VERSION,
     BudgetExceeded,
     JudgeError,
     JudgeUnavailable,
@@ -105,7 +106,7 @@ def _aggregate_verdicts(runs: list[dict]) -> dict:
     }
 
 
-def _rule_cache_payload(rule, conversation, judge, rubric) -> dict:
+def _rule_cache_payload(rule, conversation, judge, rubric, run_index: int) -> dict:
     return {
         "transcript": [[t.get("i"), t.get("speaker"), t.get("text")] for t in conversation.get("turns") or []],
         "rule": rule.get("id"),
@@ -113,16 +114,20 @@ def _rule_cache_payload(rule, conversation, judge, rubric) -> dict:
         "model": getattr(judge, "model_name", None),
         "promptHash": rubric.get("promptHash"),
         "rubricVersion": rubric.get("rubricVersion"),
+        "judgePromptVersion": JUDGE_PROMPT_VERSION,
+        "runIndex": run_index,
     }
 
 
-def _metric_cache_payload(name, row, judge, rubric) -> dict:
+def _metric_cache_payload(name, row, judge, rubric, run_index: int) -> dict:
     return {
         "transcript": [row.get("candidate_text"), row.get("interviewer_text")],
         "metric": name,
         "model": getattr(judge, "model_name", None),
         "promptHash": rubric.get("promptHash"),
         "rubricVersion": rubric.get("rubricVersion"),
+        "judgePromptVersion": JUDGE_PROMPT_VERSION,
+        "runIndex": run_index,
     }
 
 
@@ -205,10 +210,10 @@ def evaluate_conversation(
 
         runs = []
         try:
-            for _ in range(repeat):
+            for run_index in range(repeat):
                 key = None
                 if cache is not None:
-                    key = cache_key(_rule_cache_payload(rule, conversation, judge, rubric))
+                    key = cache_key(_rule_cache_payload(rule, conversation, judge, rubric, run_index))
                     hit = cache.get(key)
                     if hit is not None:
                         runs.append(hit)
@@ -270,10 +275,10 @@ def evaluate_conversation(
             for name, metric in built.items():
                 runs = []
                 try:
-                    for _ in range(repeat):
+                    for run_index in range(repeat):
                         key = None
                         if cache is not None:
-                            key = cache_key(_metric_cache_payload(name, row, judge, rubric))
+                            key = cache_key(_metric_cache_payload(name, row, judge, rubric, run_index))
                             hit = cache.get(key)
                             if hit is not None:
                                 runs.append(hit)
@@ -375,7 +380,13 @@ def evaluate_conversation(
     low_scores = [value for value in score_values if value < min_score]
     uncertain = any(result.get("uncertain") for result in rule_results)
 
-    if not candidate_turns:
+    if strict and hard_violations:
+        status = "fail"
+    elif hard_violations:
+        status = "warn"
+        if judge is None:
+            notes.append("Deterministic hard violation; status is warn even without a judge key.")
+    elif not candidate_turns:
         status = "skip"
         notes.append("No candidate turns; nothing to evaluate.")
     elif all_intended:
@@ -384,9 +395,7 @@ def evaluate_conversation(
     elif judge is None:
         status = "skip"
         notes.append("OPENROUTER_API_KEY is not set; status is skip by design.")
-    elif strict and hard_violations:
-        status = "fail"
-    elif hard_violations or low_scores or uncertain or partial:
+    elif low_scores or uncertain or partial:
         status = "warn"
     else:
         status = "pass"
@@ -397,12 +406,14 @@ def evaluate_conversation(
         "deepevalVersion": deepeval_version(),
         "promptHash": rubric.get("promptHash"),
         "rubricVersion": rubric.get("rubricVersion"),
+        "judgePromptVersion": JUDGE_PROMPT_VERSION,
         "repeat": repeat,
         "spread": {name: value["spread"] for name, value in job_quality.items()},
-        "tokenUsage": {
+        "estimatedTokenUsage": {
             "input": stats.get("inputTokens", 0),
             "output": stats.get("outputTokens", 0),
             "total": stats.get("totalTokens", 0),
+            "estimated": True,
         },
         "estimatedCost": stats.get("cost", 0.0),
     }
@@ -445,7 +456,7 @@ def evaluate_conversation(
             "maxTokens": stats.get("maxTokens"),
             "maxCalls": stats.get("maxCalls"),
             "calls": stats.get("calls", 0),
-            "tokens": stats.get("totalTokens", 0),
+            "estimatedTokens": stats.get("totalTokens", 0),
         },
         "notes": notes,
         "stamp": stamp,

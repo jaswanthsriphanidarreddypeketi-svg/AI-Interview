@@ -185,6 +185,26 @@ class EvaluationTests(unittest.TestCase):
         self.assertTrue(result["deterministic"])
         self.assertFalse(result["judge"]["available"])
 
+    def test_deterministic_hard_failure_warns_without_judge(self):
+        turns = clean_turns() + [turn(10, "interviewer", "outro", "You will get the job.", 40.0)]
+        data = self.rubric([rule("one", text="Ask one question.", source="Ask one question per turn.")])
+        result = run_eval.evaluate_conversation(
+            conversation(turns), prompt_text=PROMPT, rubric=data, judge=None,
+        )
+        self.assertEqual(result["status"], "warn")
+        self.assertTrue(any(item["source"] == "deterministic" for item in result["hardViolations"]))
+        self.assertTrue(any("without a judge key" in note for note in result["notes"]))
+
+    def test_token_usage_is_labeled_estimated(self):
+        data = self.rubric([rule("one", text="Ask one question.", source="Ask one question per turn.")])
+        result = run_eval.evaluate_conversation(
+            conversation(clean_turns()), prompt_text=PROMPT, rubric=data,
+            judge=StubJudge([verdict("followed")]),
+        )
+        self.assertTrue(result["stamp"]["estimatedTokenUsage"]["estimated"])
+        self.assertIn("estimatedTokens", result["budget"])
+        self.assertNotIn("tokenUsage", result["stamp"])
+
     def test_output_has_no_persona_or_resume_keys(self):
         data = self.rubric([rule("one", text="Ask one question.", source="Ask one question per turn.")])
         result = run_eval.evaluate_conversation(

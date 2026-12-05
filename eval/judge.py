@@ -18,6 +18,10 @@ from jsonutil import JsonParseError, parse_json_object, sanitize_text
 
 VERDICTS = {"followed", "violated", "not_applicable"}
 
+# Bump when the rule-judge prompt text or output contract changes; it is part
+# of every cache key so old verdicts are not reused after a prompt change.
+JUDGE_PROMPT_VERSION = 1
+
 
 class JudgeError(Exception):
     pass
