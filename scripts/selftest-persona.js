@@ -13,7 +13,7 @@ let chromium;
 try { ({ chromium } = require('@playwright/test')); } catch { ({ chromium } = require('playwright')); }
 
 const {
-  createPersonaAgent, loadPersona, buildConversation, writeConversation,
+  createPersonaAgent, personaApiKey, loadPersona, buildConversation, writeConversation,
   writeCandidateLog, buildMessages, SYSTEM_RULES,
 } = require('../src/persona');
 const { makeKey, saveCache } = require('../src/persona/cache');
@@ -411,6 +411,15 @@ function cleanQuestion(text) {
     await browser.close();
     await closeServer(fallbackServer.server);
   }
+
+  check('persona key prefers PERSONA_OPENROUTER_API_KEY',
+    personaApiKey({ PERSONA_OPENROUTER_API_KEY: 'persona', OPENROUTER_API_KEY: 'shared' }) === 'persona');
+  check('persona key accepts CANDIDATE_OPENROUTER_API_KEY',
+    personaApiKey({ CANDIDATE_OPENROUTER_API_KEY: 'candidate', OPENROUTER_API_KEY: 'shared' }) === 'candidate');
+  check('persona key falls back to OPENROUTER_API_KEY',
+    personaApiKey({ OPENROUTER_API_KEY: 'shared' }) === 'shared');
+  check('persona key ignores empty values',
+    personaApiKey({ PERSONA_OPENROUTER_API_KEY: '', OPENROUTER_API_KEY: 'shared' }) === 'shared');
 
   fs.rmSync(tmp, { recursive: true, force: true });
   const failed = results.filter((r) => !r.ok);

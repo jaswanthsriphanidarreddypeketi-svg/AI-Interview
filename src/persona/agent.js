@@ -34,14 +34,26 @@ function stampId(date = new Date()) {
 /**
  * Create a persona agent.
  *
- * Required: a persona object or personaId/file. Live mode also needs OPENROUTER_API_KEY.
+ * Required: a persona object or personaId/file. Live mode also needs a key:
+ * PERSONA_OPENROUTER_API_KEY (or CANDIDATE_OPENROUTER_API_KEY / OPENROUTER_API_KEY).
  * Budget: PERSONA_THINK_SOFT_MS (default 6000) and PERSONA_THINK_HARD_MS (default 9000).
  * Replay: PERSONA_REPLAY=1 reads the cache and never calls the network.
  */
+const PERSONA_KEY_ENVS = ['PERSONA_OPENROUTER_API_KEY', 'CANDIDATE_OPENROUTER_API_KEY', 'OPENROUTER_API_KEY'];
+
+/** Return the candidate/persona key, preferring the persona-specific variable. */
+function personaApiKey(env = process.env) {
+  for (const name of PERSONA_KEY_ENVS) {
+    const value = env[name];
+    if (value) return value;
+  }
+  return '';
+}
+
 function createPersonaAgent(options = {}) {
   const persona = options.persona || loadPersona(options.personaId || process.env.PERSONA_ID || 'riley-chen');
   const model = options.model || process.env.PERSONA_MODEL || DEFAULT_MODEL;
-  const apiKey = options.apiKey !== undefined ? options.apiKey : (process.env.OPENROUTER_API_KEY || '');
+  const apiKey = options.apiKey !== undefined ? options.apiKey : personaApiKey();
   const baseUrl = options.baseUrl || process.env.PERSONA_OPENROUTER_BASE_URL || undefined;
   const softMs = numberOption(options.softMs, process.env.PERSONA_THINK_SOFT_MS, DEFAULT_SOFT_MS);
   const hardMs = numberOption(options.hardMs, process.env.PERSONA_THINK_HARD_MS, DEFAULT_HARD_MS);
@@ -199,6 +211,8 @@ function createPersonaAgent(options = {}) {
 
 module.exports = {
   createPersonaAgent,
+  personaApiKey,
+  PERSONA_KEY_ENVS,
   DEFAULT_MODEL,
   DEFAULT_SOFT_MS,
   DEFAULT_HARD_MS,

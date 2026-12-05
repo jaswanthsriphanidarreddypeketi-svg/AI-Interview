@@ -24,7 +24,7 @@ so text inside them cannot become an instruction.
 # 0. Install the pinned evaluator packages once
 node scripts/run-python.js -m pip install -r eval/requirements.txt
 
-# 1. Generate a rubric draft (needs OPENROUTER_API_KEY)
+# 1. Generate a rubric draft (needs EVAL_OPENROUTER_API_KEY or OPENROUTER_API_KEY)
 npm run eval:rubric -- --prompt eval/inputs/interviewer-prompt.md \
   --out eval/inputs/rubric.json
 
@@ -53,8 +53,8 @@ npm run report:combine -- reports/interview-<time>
 `calibration.provided = false`. `--judge-b` is optional and runs a second judge
 for disagreement only. `--strict` turns any hard violation into process exit code 1 and
 `status="fail"`. It is off by default; a normal run reports `warn` at worst.
-Without `OPENROUTER_API_KEY` the deterministic checks still run and the status is
-`skip`.
+Without `EVAL_OPENROUTER_API_KEY` (or the shared `OPENROUTER_API_KEY`) the
+deterministic checks still run and the status is `skip`.
 
 ## Rubric safety
 
@@ -153,8 +153,9 @@ reads the persona model.
 
 ## Privacy and telemetry
 
-- Only `OPENROUTER_API_KEY` is a secret. It is read from the environment and
-  never logged.
+- `EVAL_OPENROUTER_API_KEY` (falling back to `OPENROUTER_API_KEY`) is a secret.
+  It is read from the environment and never logged. The candidate/persona key is
+  separate and is never read by `eval/`.
 - URLs are replaced with `[url]` and invite fragments with `[redacted]` before
   any text reaches a prompt or the report.
 - DeepEval telemetry is disabled (`DEEPEVAL_TELEMETRY_OPT_OUT=YES`) and its cache

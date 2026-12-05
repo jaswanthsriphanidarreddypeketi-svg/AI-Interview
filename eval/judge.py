@@ -2,7 +2,8 @@
 
 The judge is created from ``deepeval.models.OpenRouterModel`` (verified against
 DeepEval 4.3.7). Model name comes from ``EVAL_JUDGE_MODEL`` and the key from
-``OPENROUTER_API_KEY``. Temperature is 0.
+``EVAL_OPENROUTER_API_KEY`` (falling back to ``OPENROUTER_API_KEY``). Temperature
+is 0.
 
 Both the interviewer system prompt and the transcript are untrusted data. Every
 prompt puts them inside explicit markers *after* the fixed evaluation rules, so
@@ -44,8 +45,20 @@ def deepeval_version() -> str:
         return "unknown"
 
 
+EVAL_KEY_ENVS = ("EVAL_OPENROUTER_API_KEY", "OPENROUTER_API_KEY")
+
+
+def openrouter_key() -> str:
+    """Return the evaluator key, preferring the eval-specific variable."""
+    for name in EVAL_KEY_ENVS:
+        value = os.environ.get(name)
+        if value:
+            return value
+    return ""
+
+
 def has_openrouter_key() -> bool:
-    return bool(os.environ.get("OPENROUTER_API_KEY"))
+    return bool(openrouter_key())
 
 
 def _int_env(name: str, default: int) -> int:
@@ -115,9 +128,9 @@ class OpenRouterJudge:
     supports_metrics = True
 
     def __init__(self, model_name: str | None = None, max_tokens: int | None = None, max_calls: int | None = None):
-        key = os.environ.get("OPENROUTER_API_KEY")
+        key = openrouter_key()
         if not key:
-            raise JudgeUnavailable("OPENROUTER_API_KEY is not set")
+            raise JudgeUnavailable("EVAL_OPENROUTER_API_KEY or OPENROUTER_API_KEY is not set")
         self.model_name = model_name or os.environ.get("EVAL_JUDGE_MODEL") or "openai/gpt-4o-mini"
         self.model = _budgeted_class()(
             model=self.model_name,

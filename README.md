@@ -38,7 +38,7 @@ scripted job answers, set `PERSONA_ENABLED=1` plus a test-only OpenRouter key:
 
 ```powershell
 $env:PERSONA_ENABLED="1"
-$env:OPENROUTER_API_KEY="<test-only key>"
+$env:PERSONA_OPENROUTER_API_KEY="<candidate test key>"  # or OPENROUTER_API_KEY as a shared fallback
 $env:PERSONA_MODEL="openai/gpt-4o-mini"   # choose a fast model; latency is unverified without a key
 $env:INTERVIEW_URL="<dedicated test invite>"
 npm run interview
@@ -64,7 +64,7 @@ A separate Python side-car scores the **interviewer** from `conversation.json`. 
 the bot and never reads persona, resume, audio, or `candidate-log.json`.
 
 ```powershell
-$env:OPENROUTER_API_KEY="<test-only key>"
+$env:EVAL_OPENROUTER_API_KEY="<eval test key>"  # or OPENROUTER_API_KEY as a shared fallback
 # 1. Draft a rubric from the real interviewer prompt, then review it and set "reviewed": true.
 npm run eval:rubric -- --prompt eval/inputs/interviewer-prompt.md --out eval/inputs/rubric.json
 # 2. Score a run (deterministic checks always run; LLM checks need the key).
@@ -80,7 +80,8 @@ npm run eval -- --in reports/interview-<time>/conversation.json `
 - Tests (no network): `npm run eval:contract:test`. Full design and privacy notes:
   [`docs/EVALUATOR.md`](docs/EVALUATOR.md).
 - Local runs load a gitignored `.env` when present (`scripts/load-env.js`); real environment
-  variables win. Put `OPENROUTER_API_KEY=...` there instead of exporting it every session.
+  variables win. Put `EVAL_OPENROUTER_API_KEY=...` and `PERSONA_OPENROUTER_API_KEY=...` there
+  instead of exporting them every session.
 
 ## Known limits
 - Selectors in the config are placeholders until `discover` is run.

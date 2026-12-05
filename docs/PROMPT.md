@@ -15,7 +15,8 @@ Run:
 npm run eval:selftest
 ```
 
-Without `OPENROUTER_API_KEY` the suite still validates its fixtures and prints
+Without `EVAL_OPENROUTER_API_KEY` (or the shared `OPENROUTER_API_KEY`) the suite
+still validates its fixtures and prints
 the tolerances, then reports `llm.status = "skip"` and exits 0. With a key it
 measures:
 

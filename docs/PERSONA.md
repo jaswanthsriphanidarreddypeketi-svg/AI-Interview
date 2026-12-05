@@ -8,7 +8,7 @@ check list are unchanged.
 
 ```powershell
 $env:PERSONA_ENABLED="1"
-$env:OPENROUTER_API_KEY="<test-only key>"
+$env:PERSONA_OPENROUTER_API_KEY="<candidate test key>"  # or OPENROUTER_API_KEY as a shared fallback
 $env:PERSONA_MODEL="openai/gpt-4o-mini"
 $env:INTERVIEW_URL="<dedicated test invite>"
 npm run interview

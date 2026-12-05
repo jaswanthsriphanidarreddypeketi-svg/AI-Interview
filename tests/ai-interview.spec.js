@@ -12,7 +12,7 @@ const { verifyRun } = require('../src/qa/verify');
 const { analyze } = require('../src/analysis/analyze');
 const { writeReport } = require('../src/report/html');
 const { writeQaReport } = require('../src/report/qa-report');
-const { createPersonaAgent, loadPersona, buildConversation, writeConversation, writeCandidateLog } = require('../src/persona');
+const { createPersonaAgent, personaApiKey, loadPersona, buildConversation, writeConversation, writeCandidateLog } = require('../src/persona');
 const cfg = require('../src/config/interview.config');
 
 const URL_ = process.env.INTERVIEW_URL;
@@ -28,8 +28,8 @@ test('bot candidate completes the AI interview and answers are verified', async 
   // Opt-in only. With PERSONA_ENABLED unset the bot path and reports are unchanged.
   const personaEnabled = process.env.PERSONA_ENABLED === '1';
   const personaReplay = process.env.PERSONA_REPLAY === '1';
-  if (personaEnabled && !personaReplay && !process.env.OPENROUTER_API_KEY) {
-    test.skip(true, 'PERSONA_ENABLED=1 needs OPENROUTER_API_KEY (or PERSONA_REPLAY=1 with a populated cache).');
+  if (personaEnabled && !personaReplay && !personaApiKey()) {
+    test.skip(true, 'PERSONA_ENABLED=1 needs PERSONA_OPENROUTER_API_KEY (or OPENROUTER_API_KEY), or PERSONA_REPLAY=1 with a populated cache.');
   }
   let personaAgent = null;
   if (personaEnabled) {
