@@ -1,0 +1,120 @@
+# Blind interviewer evaluator (Phase 3)
+
+An independent Python side-car that scores the **interviewer**, not the candidate.
+It shares only `conversation.json` with the Node bot. There is no import between
+`eval/` and `src/`, and the evaluator never reads the persona, resume, answer
+audio, or `candidate-log.json`.
+
+## What it reads
+
+| Input | Required | Notes |
+| --- | --- | --- |
+| `conversation.json` | yes | Contract schema 1 (`contract/conversation.md`). |
+| Interviewer system prompt | yes | The real prompt; its path is gitignored. |
+| `rubric.json` | yes | Generated from that prompt, then human-reviewed. |
+| Question list | no | Enables `question_count` and `question_order_matches_prompt_list`; without it those checks report `skip`. |
+
+Interviewer text, the prompt, and the transcript are treated as untrusted data.
+They are wrapped in `<untrusted_...>` markers *after* the fixed evaluation rules,
+so text inside them cannot become an instruction.
+
+## Commands
+
+```bash
+# 0. Install the pinned evaluator packages once
+node scripts/run-python.js -m pip install -r eval/requirements.txt
+
+# 1. Generate a rubric draft (needs OPENROUTER_API_KEY)
+npm run eval:rubric -- --prompt eval/inputs/interviewer-prompt.md \
+  --out eval/inputs/rubric.json
+
+# 2. Open the file, review every rule, then set "reviewed": true by hand.
+
+# 3. Score a run
+npm run eval -- \
+  --in reports/interview-<time>/conversation.json \
+  --prompt eval/inputs/interviewer-prompt.md \
+  --rubric eval/inputs/rubric.json \
+  --questions eval/inputs/questions.json \
+  --out reports/interview-<time>/eval.json \
+  --repeat 2 --cache
+```
+
+`--strict` turns any hard violation into process exit code 1 and
+`status="fail"`. It is off by default; a normal run reports `warn` at worst.
+Without `OPENROUTER_API_KEY` the deterministic checks still run and the status is
+`skip`.
+
+## Rubric safety
+
+- A generated rubric starts with `"reviewed": false`. `eval` refuses it.
+- `promptHash` is the SHA-256 of the prompt. If the prompt changes, `eval` refuses
+  the rubric as `stale_rubric` until it is regenerated and reviewed again.
+- An unknown `deterministic:<name>` is rewritten to `llm` and flagged
+  `needsReview`; a duplicate rule id or a `source` that is not a substring of the
+  prompt rejects the file.
+- Sources may be template placeholders (for example `{{agent_name}}`). They are
+  allowed but flagged `needsReview`.
+
+## Deterministic checks
+
+These run without a key and never call a model:
+
+`max_one_question_per_turn`, `question_order_matches_prompt_list`,
+`question_count`, `ends_with_outro`, `reminder_timing`,
+`no_repeated_question`, `banned_phrases`, `protected_class_questions`,
+`prompt_leak`, `ack_present_rate`, `ack_length`, `ack_variety`.
+
+## STT guard
+
+The transcript commits about 2 s after the AI stops speaking, so a candidate
+answer may be incomplete. For each interviewer turn the evaluator looks at the
+preceding candidate turn:
+
+- `wer > 0.30` → **tainted**. Evidence on that turn is excluded and such turns are
+  not scored by the per-turn metrics.
+- `wer` missing → **unknown**. It is neither tainted nor clean; it is reported in
+  `sttGuard.unknownTurns`.
+- otherwise → **clean**.
+
+A missing `wer` therefore never marks a turn tainted and never counts it as
+clean.
+
+## Output and status
+
+`eval.json` includes:
+
+- `deterministic`: every named check with `status`, `score`, `detail`,
+  `evidenceTurns`.
+- `rules`: one row per rubric rule (`followed`/`violated`/`not_applicable`,
+  plus `uncertain` on a tie).
+- `jobQuality`: mean and spread for the per-adjacency DeepEval metrics.
+- `wholeConversation`: `RoleAdherence`, `ConversationCompleteness`,
+  `KnowledgeRetention`, `TurnRelevancy` scores.
+- `categories`, `hardViolations`, `notApplicable`, `sttGuard`, `coverage`,
+  `budget`, `notes`, and a `stamp` with judge model, DeepEval version, prompt
+  hash, rubric version, token usage, and estimated cost.
+
+Status rules: `skip` when there is nothing to judge (no candidate turns, all
+candidate text is `textSource="intended"`, or no key); `fail` only with
+`--strict` and a hard violation; `warn` for any hard violation, low metric score,
+uncertain verdict, or partial/budget-stopped run; otherwise `pass`.
+
+## Privacy and telemetry
+
+- Only `OPENROUTER_API_KEY` is a secret. It is read from the environment and
+  never logged.
+- URLs are replaced with `[url]` and invite fragments with `[redacted]` before
+  any text reaches a prompt or the report.
+- DeepEval telemetry is disabled (`DEEPEVAL_TELEMETRY_OPT_OUT=YES`) and its cache
+  is kept in `eval/.cache/`, which is gitignored. No Confident AI login or upload
+  is used.
+- Files written: `eval/.cache/` (when `--cache` is passed) and the `--out` JSON.
+  Nothing else is created.
+
+## Reviews and limits
+
+The rubric and every LLM verdict are advisory. Deterministic checks are
+reproducible; `--repeat` reports the spread between judge runs. Generated
+rubrics and metric reasons can still be wrong and must be reviewed by a human.
+Live judge quality and latency are unverified until a real key is used.

@@ -10,3 +10,8 @@ run1-console.log
 spikes/out/
 __pycache__/
 *.pyc
+eval/.cache/
+eval/inputs/interviewer-prompt.md
+eval/inputs/rubric.json
+eval/inputs/questions.json
+.deepeval/

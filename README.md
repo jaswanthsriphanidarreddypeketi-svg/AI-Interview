@@ -59,6 +59,27 @@ npm run interview
 - `npm run selftest:persona` proves the plumbing with a local mock OpenRouter server and a mock
   interview (no key, no invite).
 
+## Blind evaluator (Phase 3)
+A separate Python side-car scores the **interviewer** from `conversation.json`. It shares no code with
+the bot and never reads persona, resume, audio, or `candidate-log.json`.
+
+```powershell
+$env:OPENROUTER_API_KEY="<test-only key>"
+# 1. Draft a rubric from the real interviewer prompt, then review it and set "reviewed": true.
+npm run eval:rubric -- --prompt eval/inputs/interviewer-prompt.md --out eval/inputs/rubric.json
+# 2. Score a run (deterministic checks always run; LLM checks need the key).
+npm run eval -- --in reports/interview-<time>/conversation.json `
+  --prompt eval/inputs/interviewer-prompt.md --rubric eval/inputs/rubric.json `
+  --out reports/interview-<time>/eval.json --repeat 2 --cache
+```
+
+- The rubric is data, not code. Stale prompt hashes and unreviewed rubrics are rejected.
+- LLM output is `warn` at most; `--strict` (off by default) makes hard violations exit non-zero.
+- Unknown `wer` means "unknown": it is neither tainted nor clean.
+- DeepEval telemetry is disabled and its cache stays in the gitignored `eval/.cache/`.
+- Tests (no network): `npm run eval:contract:test`. Full design and privacy notes:
+  [`docs/EVALUATOR.md`](docs/EVALUATOR.md).
+
 ## Known limits
 - Selectors in the config are placeholders until `discover` is run.
 - "Recorded" = the transcript visible to the candidate. The recording file and the LLM/score output need `fetchStoredResult`.
@@ -66,3 +87,5 @@ npm run interview
 - Use dedicated test invites; reports keep only the URL origin.
 - Persona latency is unverified without a real OpenRouter key. A slow or free model can exceed the
   hard budget and trigger the scripted fallback.
+- Evaluator LLM quality and latency are unverified without a real OpenRouter key; only the deterministic
+  checks and the offline plumbing tests have run.
