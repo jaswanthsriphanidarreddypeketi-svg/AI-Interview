@@ -1,7 +1,7 @@
 // Minimal .env loader with no dependency.
 //
 // Local runs only: if .env is absent (CI, fresh clone) this is a no-op.
-// Existing environment variables win, and values are never printed or logged.
+// Existing non-empty environment variables win, and values are never printed or logged.
 // Supports `KEY=value`, `export KEY=value`, surrounding quotes, and `#` comments.
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +25,8 @@ function loadEnv(file = DEFAULT_FILE) {
     const quoted = value.length >= 2
       && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")));
     if (quoted) value = value.slice(1, -1);
-    if (process.env[match[1]] === undefined) process.env[match[1]] = value;
+    const current = process.env[match[1]];
+    if (current === undefined || current === '') process.env[match[1]] = value;
   }
   return true;
 }
