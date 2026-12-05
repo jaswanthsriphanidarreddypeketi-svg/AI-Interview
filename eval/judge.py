@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import warnings
 
 import _env  # noqa: F401 - configures telemetry/cache before deepeval loads
 from jsonutil import JsonParseError, parse_json_object, sanitize_text
@@ -28,8 +29,9 @@ JUDGE_PROMPT_VERSION = 1
 # but httpx clients created inside may reference it during garbage collection on
 # Windows/Python 3.12, producing "Event loop is closed" noise at process exit.
 # A persistent loop is never closed, so clients can clean up safely.
-# Only applied when deepeval is the pinned version; on any error the original
-# function is left untouched.
+# Only applied when deepeval is the pinned version (4.3.7); on any error or
+# version mismatch the original function is left untouched and a warning is
+# logged loudly so operators are aware the patch is not active.
 _persistent_event_loop = None
 _ORIGINAL_SAFE_ASYNCIO_RUN = None
 
@@ -39,12 +41,26 @@ def _patch_asyncio_run() -> None:
     try:
         import deepeval
     except Exception:  # noqa: BLE001 - deepeval may not be installed in some envs
+        warnings.warn(
+            "safe_asyncio_run patch skipped: deepeval is not installed; "
+            "'Event loop is closed' noise may appear at process exit."
+        )
         return
-    if getattr(deepeval, "__version__", "unknown") != "4.3.7":
+    version = getattr(deepeval, "__version__", "unknown")
+    if version != "4.3.7":
+        warnings.warn(
+            f"safe_asyncio_run patch skipped: deepeval version is {version}, "
+            f"expected 4.3.7; 'Event loop is closed' noise may appear at "
+            f"process exit."
+        )
         return
     try:
         from deepeval.models.llms import gateway_model as _gm  # noqa: WPS433
     except Exception:  # noqa: BLE001 - deepeval may not be installed in some envs
+        warnings.warn(
+            "safe_asyncio_run patch skipped: could not import "
+            "deepeval.models.llms.gateway_model; patch not applied."
+        )
         return
     import asyncio as _asyncio  # noqa: WPS433
     _ORIGINAL_SAFE_ASYNCIO_RUN = _gm.safe_asyncio_run

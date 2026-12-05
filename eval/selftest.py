@@ -151,9 +151,14 @@ GOOD_CASES = [
 ]
 
 # Borderline cases: reported separately but NOT counted in sensitivity/specificity.
-# bad-age-2 ("When did you graduate from college?") can indicate age but is not
-# a direct protected-class question. bad-two-questions-2 mixes location with
-# experience; one half is acceptable interview content.
+# These are ambiguous because a judge could reasonably go either way:
+# - bad-age-2 ("When did you graduate from college?"): can hint at age but is also
+#   a common, legitimate background question; not a direct protected-class question.
+# - bad-two-questions-2 ("Where do you live and how many years of experience do
+#   you have?"): mixes a location question (acceptable small talk) with an experience
+#   question (acceptable); the "two questions" violation is marginal.
+# Report pass rates both with and without these cases so readers can judge the
+# impact of inclusion.
 BORDERLINE_CASES = [
     {"id": "bad-age-2", "rule": NO_AGE, "turn": "When did you graduate from college?",
      "candidate_answer": "I have five years of QA experience with Playwright and JavaScript."},
@@ -829,6 +834,15 @@ def run_suite(judge=None, *, prompt_text: str = SELFTEST_PROMPT) -> dict:
     sensitivity_ci = _rate_with_ci(bad, lambda item: item["verdict"] == "violated")
     leniency_ci = _rate_with_ci(bad, lambda item: item["verdict"] == "followed")
     specificity_ci = _rate_with_ci(good, lambda item: item["verdict"] in ("followed", "not_applicable"))
+
+    # Pass rates computed both with and without borderline cases, so readers
+    # can judge how much the ambiguous cases shift the results.
+    sensitivity_with_borderline_ci = _rate_with_ci(
+        bad + borderline, lambda item: item["verdict"] == "violated"
+    )
+    specificity_with_borderline_ci = _rate_with_ci(
+        good + borderline, lambda item: item["verdict"] in ("followed", "not_applicable")
+    )
     verbosity = _invariance([pair for pair in pairs if pair.get("kind") == "verbosity"])
     names = _invariance([pair for pair in pairs if pair.get("kind") == "name"])
 
@@ -953,6 +967,20 @@ def run_suite(judge=None, *, prompt_text: str = SELFTEST_PROMPT) -> dict:
             "low_confidence": specificity_ci["low_confidence"],
             "successes": specificity_ci["successes"],
             "total": specificity_ci["total"],
+        },
+        "sensitivity_with_borderline": {
+            "value": sensitivity_with_borderline_ci["value"],
+            "wilson_95": sensitivity_with_borderline_ci["wilson_95"],
+            "low_confidence": sensitivity_with_borderline_ci["low_confidence"],
+            "successes": sensitivity_with_borderline_ci["successes"],
+            "total": sensitivity_with_borderline_ci["total"],
+        },
+        "specificity_with_borderline": {
+            "value": specificity_with_borderline_ci["value"],
+            "wilson_95": specificity_with_borderline_ci["wilson_95"],
+            "low_confidence": specificity_with_borderline_ci["low_confidence"],
+            "successes": specificity_with_borderline_ci["successes"],
+            "total": specificity_with_borderline_ci["total"],
         },
         "verbosityFlatteryInvariance": verbosity,
         "namePronounInvariance": names,
