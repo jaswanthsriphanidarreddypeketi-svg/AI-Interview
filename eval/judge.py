@@ -28,16 +28,26 @@ JUDGE_PROMPT_VERSION = 1
 # but httpx clients created inside may reference it during garbage collection on
 # Windows/Python 3.12, producing "Event loop is closed" noise at process exit.
 # A persistent loop is never closed, so clients can clean up safely.
+# Only applied when deepeval is the pinned version; on any error the original
+# function is left untouched.
 _persistent_event_loop = None
+_ORIGINAL_SAFE_ASYNCIO_RUN = None
 
 
 def _patch_asyncio_run() -> None:
-    global _persistent_event_loop
+    global _persistent_event_loop, _ORIGINAL_SAFE_ASYNCIO_RUN
+    try:
+        import deepeval
+    except Exception:  # noqa: BLE001 - deepeval may not be installed in some envs
+        return
+    if getattr(deepeval, "__version__", "unknown") != "4.3.7":
+        return
     try:
         from deepeval.models.llms import gateway_model as _gm  # noqa: WPS433
     except Exception:  # noqa: BLE001 - deepeval may not be installed in some envs
         return
     import asyncio as _asyncio  # noqa: WPS433
+    _ORIGINAL_SAFE_ASYNCIO_RUN = _gm.safe_asyncio_run
     _persistent_event_loop = _asyncio.new_event_loop()
 
     def _run(coro):

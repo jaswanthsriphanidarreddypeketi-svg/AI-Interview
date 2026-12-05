@@ -437,5 +437,54 @@ class ContractFixtureTests(unittest.TestCase):
                 self.assertIn(case["code"], [error["code"] for error in result["errors"]])
 
 
+class AsyncioPatchGuardTests(unittest.TestCase):
+    """The safe_asyncio_run patch must only apply to pinned deepeval and must
+    fall back cleanly on any error."""
+
+    def setUp(self):
+        import judge as judge_mod
+        self.judge_mod = judge_mod
+        self._saved_loop = judge_mod._persistent_event_loop
+        self._saved_original = judge_mod._ORIGINAL_SAFE_ASYNCIO_RUN
+        judge_mod._persistent_event_loop = None
+        judge_mod._ORIGINAL_SAFE_ASYNCIO_RUN = None
+
+    def tearDown(self):
+        self.judge_mod._persistent_event_loop = self._saved_loop
+        self.judge_mod._ORIGINAL_SAFE_ASYNCIO_RUN = self._saved_original
+
+    def test_patch_skips_when_deepeval_version_mismatch(self):
+        import sys
+        import types
+
+        fake_deepeval = types.ModuleType("deepeval")
+        fake_deepeval.__version__ = "9.9.9"
+        sys.modules["deepeval"] = fake_deepeval
+        try:
+            self.judge_mod._patch_asyncio_run()
+        finally:
+            del sys.modules["deepeval"]
+        self.assertIsNone(self.judge_mod._persistent_event_loop)
+        self.assertIsNone(self.judge_mod._ORIGINAL_SAFE_ASYNCIO_RUN)
+
+    def test_patch_falls_back_when_deepeval_unimportable(self):
+        import builtins
+
+        original_import = builtins.__import__
+
+        def mock_import(name, *args, **kwargs):
+            if name == "deepeval":
+                raise ImportError("boom")
+            return original_import(name, *args, **kwargs)
+
+        builtins.__import__ = mock_import
+        try:
+            self.judge_mod._patch_asyncio_run()
+        finally:
+            builtins.__import__ = original_import
+        self.assertIsNone(self.judge_mod._persistent_event_loop)
+        self.assertIsNone(self.judge_mod._ORIGINAL_SAFE_ASYNCIO_RUN)
+
+
 if __name__ == "__main__":
     unittest.main()
