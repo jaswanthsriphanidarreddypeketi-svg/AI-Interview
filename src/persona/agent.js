@@ -4,11 +4,11 @@
 const path = require('path');
 const { loadPersona } = require('./data');
 const { buildMessages } = require('./prompt');
-const { chat, OpenRouterError } = require('./openrouter');
+const { chat, GroqError } = require('./groq');
 const { loadCache, saveCache, makeKey, getEntry, setEntry } = require('./cache');
 const ttsDefault = require('./tts');
 
-const DEFAULT_MODEL = 'particle-ai/particle-1:free';
+const DEFAULT_MODEL = 'qwen/qwen3.8-27b';
 const DEFAULT_SOFT_MS = 6000;
 const DEFAULT_HARD_MS = 9000;
 const DEFAULT_TTS_RESERVE_MS = 2500;
@@ -39,7 +39,7 @@ function stampId(date = new Date()) {
  * Budget: PERSONA_THINK_SOFT_MS (default 6000) and PERSONA_THINK_HARD_MS (default 9000).
  * Replay: PERSONA_REPLAY=1 reads the cache and never calls the network.
  */
-const PERSONA_KEY_ENVS = ['PERSONA_OPENROUTER_API_KEY', 'CANDIDATE_OPENROUTER_API_KEY', 'OPENROUTER_API_KEY'];
+const PERSONA_KEY_ENVS = ['GROQ_API_KEY', 'PERSONA_OPENROUTER_API_KEY', 'CANDIDATE_OPENROUTER_API_KEY', 'OPENROUTER_API_KEY'];
 
 /** Return the candidate/persona key, preferring the persona-specific variable. */
 function personaApiKey(env = process.env) {
@@ -54,7 +54,7 @@ function createPersonaAgent(options = {}) {
   const persona = options.persona || loadPersona(options.personaId || process.env.PERSONA_ID || 'riley-chen');
   const model = options.model || process.env.PERSONA_MODEL || DEFAULT_MODEL;
   const apiKey = options.apiKey !== undefined ? options.apiKey : personaApiKey();
-  const baseUrl = options.baseUrl || process.env.PERSONA_OPENROUTER_BASE_URL || undefined;
+  const baseUrl = options.baseUrl || process.env.GROQ_BASE_URL || undefined;
   const softMs = numberOption(options.softMs, process.env.PERSONA_THINK_SOFT_MS, DEFAULT_SOFT_MS);
   const hardMs = numberOption(options.hardMs, process.env.PERSONA_THINK_HARD_MS, DEFAULT_HARD_MS);
   const replay = boolOption(options.replay, process.env.PERSONA_REPLAY);
@@ -152,7 +152,7 @@ function createPersonaAgent(options = {}) {
           break;
         } catch (e) {
           lastError = (e && e.code) || 'llm-error';
-          const retryable = e instanceof OpenRouterError ? e.retryable : true;
+          const retryable = e instanceof GroqError ? e.retryable : true;
           const retryBudget = remaining() - ttsReserveMs;
           if (!retryable || attempt >= maxAttempts || retryBudget < retryMinMs) break;
           log(`retry after ${lastError} (${Math.round(retryBudget)}ms left before the hard deadline)`);

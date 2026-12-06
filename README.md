@@ -38,8 +38,8 @@ scripted job answers, set `PERSONA_ENABLED=1` plus a test-only OpenRouter key:
 
 ```powershell
 $env:PERSONA_ENABLED="1"
-$env:PERSONA_OPENROUTER_API_KEY="<candidate test key>"  # or OPENROUTER_API_KEY as a shared fallback
-$env:PERSONA_MODEL="particle-ai/particle-1:free"   # free model; paid models return 402 on zero-credit keys
+$env:GROQ_API_KEY="<groq test key>"
+$env:PERSONA_MODEL="llama-3.1-8b-instant"   # free Groq model
 $env:INTERVIEW_URL="<dedicated test invite>"
 npm run interview
 ```

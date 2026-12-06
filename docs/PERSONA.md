@@ -8,15 +8,15 @@ check list are unchanged.
 
 ```powershell
 $env:PERSONA_ENABLED="1"
-$env:PERSONA_OPENROUTER_API_KEY="<candidate test key>"  # or OPENROUTER_API_KEY as a shared fallback
-$env:PERSONA_MODEL="particle-ai/particle-1:free"
+$env:GROQ_API_KEY="<groq test key>"
+$env:PERSONA_MODEL="llama-3.1-8b-instant"
 $env:INTERVIEW_URL="<dedicated test invite>"
 npm run interview
 ```
 
 `PERSONA_MODEL` is required in practice. Choose a fast model: the answer must fit the latency budget
 below, and a slow or free model can take several seconds before TTS even starts. **Model latency is
-unverified here** because Phase 1 was built without an OpenRouter key.
+unverified here** because Phase 1 was built without a Groq key.
 
 The persona only answers real job questions. Greetings, acknowledgements, reminders, and the outro
 keep the existing scripted behavior.
