@@ -192,10 +192,16 @@ function ask() {
   }, t.totalMs);
 }
 
+function candidateSpeaking() {
+  try { return !!(window.__voice && window.__voice.isSpeaking && window.__voice.isSpeaking()); } catch (e) { return false; }
+}
+
 function listen(q) {
   let heard = false, lastLoud = 0;
   const iv = setInterval(() => {
-    if (rms() > 0.02) { heard = true; lastLoud = Date.now(); }
+    // The analyser is the realistic path; __voice.isSpeaking is a deterministic backup so a
+    // headless audio hiccup cannot stall the mock and leave the bot waiting for a question.
+    if (rms() > 0.02 || candidateSpeaking()) { heard = true; lastLoud = Date.now(); }
     else if (heard && Date.now() - lastLoud > (M.silenceMs === undefined ? 700 : M.silenceMs)) {
       clearInterval(iv);
       const said = q.transcript !== undefined ? q.transcript : (transcripts[ans++] || '');

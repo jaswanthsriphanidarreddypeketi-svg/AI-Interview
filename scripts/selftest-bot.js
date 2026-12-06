@@ -469,7 +469,7 @@ function checkLengthBudget() {
   console.log(`  gate-wait: turn=${gateWaitTurn ? gateWaitTurn.question : 'none'} reason=${gateWaitTurn && gateWaitTurn.gate.reason} waitedMs=${gateWaitTurn && gateWaitTurn.gate.waitedMs} captureToSpeakMs=${gateWaitTurn && gateWaitTurn.captureToSpeakMs}`);
   console.log(`  gate-continue: asked=${JSON.stringify(continueTexts)} turns=${gateContinueRun.turns.length} speaks=${gateContinueRun.uiTrace ? gateContinueRun.uiTrace.speaks.length : 'no-trace'} ai-continued=${continueEvent ? continueEvent.question : 'none'}`);
   console.log(`  gate-ack-fallback: turns=${ackFallbackRun.turns.length} fromAckFallback=${ackFallbackRun.turns[0] && ackFallbackRun.turns[0].fromAckFallback} ended=${ackFallbackRun.ended}`);
-  console.log(`  overlaps (real gates) wait=${waitOverlap.count} continue=${continueOverlap.count} ack=${ackOverlap.count}`);
+  console.log(`  overlaps (${BREAK_GATE ? 'BROKEN gate' : 'real gates'}) wait=${waitOverlap.count} continue=${continueOverlap.count} ack=${ackOverlap.count}`);
   console.log(`  overlaps (gate disabled) ${disabledOverlap.count}`);
 
   const checks = [
