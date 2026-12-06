@@ -6,14 +6,14 @@ module.exports = {
     transcriptButton: 'button:has(svg.lucide-message-square)', // icon-only; hidden below md
     transcriptLine: 'div:has(> p.text-xs.text-neutral-400):has(> p.text-sm.text-neutral-200)',
     aiNameCaption: 'p.text-lg.text-white.font-semibold', // e.g. "Neha – AI Interviewer"
-    done: "text=/that['’]s all I had|thanks so much for your time|thank you for your time|we've covered everything|interview (is )?(complete|completed|submitted|finished)/i",
+    done: "text=/that['’]s all I had|thanks so much for your time|thank you for your time|we've covered everything|interview (is )?(complete|completed|submitted|finished)|reached the end of (our|the) scheduled time|hiring team will take it from here|thank you for your participation/i",
     submitAnswer: null,                             // only if the app needs a button after speaking
     aiSpeaking: null,                               // real selector for the AI "speaking" indicator; null until found
   },
 
   // The chat bubble is removed from the DOM when Neha finishes speaking, so the locator above can
   // miss the outro. The bot also matches the captured text against this.
-  doneText: /that['’]s all I had|thanks so much for your time|thank you for your time|we've covered everything|interview (is )?(complete|completed|submitted|finished)/i,
+  doneText: /that['’]s all I had|thanks so much for your time|thank you for your time|we've covered everything|interview (is )?(complete|completed|submitted|finished)|reached the end of (our|the) scheduled time|hiring team will take it from here|thank you for your participation/i,
   // Prompts that are time warnings, not real questions. Used by verification/reporting.
   reminderText: /minutes remaining|nearing the end|time remaining/i,
 

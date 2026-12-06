@@ -427,8 +427,10 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   // First unused prelude line that matches (fuzzy, or a prefix such as "Are you still there? Take your time...").
   const preludeHit = (q) => {
     for (let i = 0; i < prelude.length; i += 1) {
-      if (usedPrelude.has(i)) continue;
       const p = prelude[i];
+      // Repeatable lines ("Are you still there?") can be spoken again when the AI checks in
+      // while a persona answer is being prepared; one-shot greetings are consumed once.
+      if (usedPrelude.has(i) && !p.repeat) continue;
       if (similarity(q, p.question) >= cfg.thresholds.sameQuestion
         || q.toLowerCase().startsWith(p.question.replace(/\?\s*$/, '').toLowerCase())) return i;
     }
@@ -461,7 +463,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       log(`WARN: pre-speak gate timed out for prelude; answering anyway`);
       events.push({ at: stamp(t0), type: 'gate-timeout', text: raw || chunk });
     }
-    usedPrelude.add(pi);
+    if (!prelude[pi].repeat) usedPrelude.add(pi);
     lastQ = chunk;
     lastRawQ = raw || chunk;
     const at = stamp(t0);

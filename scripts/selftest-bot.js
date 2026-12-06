@@ -137,6 +137,16 @@ const selectionScript = {
   ],
 };
 
+// A repeatable keep-alive prelude, as the live site sends while a persona answer is being prepared.
+const repeatScript = {
+  prelude: [
+    ...selectionScript.prelude,
+    { id: 'still-there', question: 'Are you still there?', answer: "Yes, I'm here.", audio: 'test-q1.wav', repeat: true },
+  ],
+  items: selectionScript.items,
+  bank: selectionScript.bank,
+};
+
 const selectionScenario = {
   speakMs: 300,
   betweenMs: 200,
@@ -204,6 +214,20 @@ const ackFallbackScenario = {
   questions: [
     // Cut off by the UI: no "?" and no question-word start, so it looks like an acknowledgement.
     { text: 'Thanks for sharing that background.', transcript: 'I have around two years of QA experience, mainly testing web applications and building Playwright automation.' },
+  ],
+};
+const repeatKeepAliveScenario = {
+  speakMs: 250,
+  betweenMs: 200,
+  silenceMs: 400,
+  questions: [
+    { text: gateQuestion, transcript: notice },
+    // The live site repeats this while the persona is thinking. It must be spoken as the short
+    // still-there prelude every time, never answered as a job question.
+    { text: 'Are you still there? Take your time — just let me know when you\'re ready.' },
+    { text: 'Are you still there? Take your time — just let me know when you\'re ready.' },
+    // The live outro must end the run, not become an ack-fallback question.
+    { text: "Unfortunately we've reached the end of our scheduled time today. Thank you for your participation today, the hiring team will take it from here." },
   ],
 };
 
@@ -425,6 +449,7 @@ function checkLengthBudget() {
   const gateContinueRun = await runBot('gate-continue', gateContinueScenario, selectionScript, { settleMs: 200, cfg: { timing: gateTiming }, persona: personaStub(700) });
   const ackFallbackRun = await runBot('gate-ack-fallback', ackFallbackScenario, selectionScript, { settleMs: 200, cfg: { timing: { ...gateTiming, ackFallbackMs: 1500 } } });
   const gateDisabledRun = await runBot('gate-disabled', gateWaitScenario, selectionScript, { settleMs: 200, gateBeforeSpeaking: noGate, cfg: { timing: gateTiming } });
+  const repeatRun = await runBot('repeat-keepalive', repeatKeepAliveScenario, repeatScript, { settleMs: 200, cfg: { timing: { ...gateTiming, ackFallbackMs: 1500 } } });
   const gateWaitTurn = gateWaitRun.turns[0];
   const continueTexts = gateContinueRun.asked.map((a) => a.text);
   const continueEvent = gateContinueRun.events.find((e) => e.type === 'ai-continued');
@@ -469,6 +494,9 @@ function checkLengthBudget() {
   console.log(`  gate-wait: turn=${gateWaitTurn ? gateWaitTurn.question : 'none'} reason=${gateWaitTurn && gateWaitTurn.gate.reason} waitedMs=${gateWaitTurn && gateWaitTurn.gate.waitedMs} captureToSpeakMs=${gateWaitTurn && gateWaitTurn.captureToSpeakMs}`);
   console.log(`  gate-continue: asked=${JSON.stringify(continueTexts)} turns=${gateContinueRun.turns.length} speaks=${gateContinueRun.uiTrace ? gateContinueRun.uiTrace.speaks.length : 'no-trace'} ai-continued=${continueEvent ? continueEvent.question : 'none'}`);
   console.log(`  gate-ack-fallback: turns=${ackFallbackRun.turns.length} fromAckFallback=${ackFallbackRun.turns[0] && ackFallbackRun.turns[0].fromAckFallback} ended=${ackFallbackRun.ended}`);
+  const repeatPrelude = repeatRun.prelude.filter((p) => p.answerId === 'still-there');
+  const repeatAskedTexts = repeatRun.asked.map((a) => a.text);
+  console.log(`  repeat-keepalive: still-there preludes=${repeatPrelude.length} asked=${JSON.stringify(repeatAskedTexts)} turns=${repeatRun.turns.length} ended=${repeatRun.ended}`);
   console.log(`  overlaps (${BREAK_GATE ? 'BROKEN gate' : 'real gates'}) wait=${waitOverlap.count} continue=${continueOverlap.count} ack=${ackOverlap.count}`);
   console.log(`  overlaps (gate disabled) ${disabledOverlap.count}`);
 
@@ -515,6 +543,8 @@ function checkLengthBudget() {
     ['gate: ignored acknowledgement answered via ack fallback', ackFallbackRun.turns.length === 1 && ackFallbackRun.turns[0].fromAckFallback === true && ackFallbackRun.asked[0].fromAckFallback === true && ackFallbackRun.ended === 'done'],
     ['gate: never speaks while AI audio or bubble is active', waitOverlap.count === 0 && continueOverlap.count === 0 && ackOverlap.count === 0],
     ['gate: negative control (gate disabled) does overlap, so the assertion can fail', disabledOverlap.count > 0],
+    ['keep-alive: repeated "Are you still there?" spoken as the prelude each time, never answered', repeatPrelude.length === 2 && repeatRun.asked.length === 1 && repeatAskedTexts[0] === 'What is your notice period?' && repeatRun.turns.length === 1],
+    ['outro: ends the run instead of ack-fallback answering it', repeatRun.ended === 'done' && !repeatAskedTexts.some((t) => /reached the end|hiring team|participation/i.test(t))],
     ['one-word AI reply', hmmTurn && hmmTurn.answerId === 'hmm'],
     ['split candidate lines joined', splitTurn && /careful and persistent/.test(splitTurn.transcriptText) && /check evidence/.test(splitTurn.transcriptText)],
     ['transcriptSource ui with candidate lines', bigRun.transcriptSource === 'ui'],

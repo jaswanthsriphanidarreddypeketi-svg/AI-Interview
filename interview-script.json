@@ -17,7 +17,8 @@
       "id": "still-there",
       "question": "Are you still there?",
       "answer": "Yes, I'm here. Please go ahead with the question.",
-      "audio": "still-there.wav"
+      "audio": "still-there.wav",
+      "repeat": true
     }
   ],
   "items": [
