@@ -18,6 +18,8 @@ import warnings
 import _env  # noqa: F401 - configures telemetry/cache before deepeval loads
 from jsonutil import JsonParseError, parse_json_object, sanitize_text
 
+from openai import OpenAI
+
 VERDICTS = {"followed", "violated", "not_applicable"}
 
 # Bump when the rule-judge prompt text or output contract changes; it is part
@@ -70,6 +72,13 @@ def _patch_asyncio_run() -> None:
         return _persistent_event_loop.run_until_complete(coro)
 
     _gm.safe_asyncio_run = _run
+    # Also patch at the source (utils module) so any module that imported
+    # safe_asyncio_run from utils gets the patched version.
+    try:
+        from deepeval.models.llms import utils as _utils  # noqa: WPS433
+        _utils.safe_asyncio_run = _run
+    except Exception:  # noqa: BLE001
+        pass
 
 
 _patch_asyncio_run()
@@ -156,14 +165,34 @@ def _budgeted_class():
         def generate(self, prompt, schema=None, audio=None):
             self._check_budget(prompt)
             try:
-                result, cost = super().generate(prompt, schema=schema, audio=audio)
+                # Use the sync OpenAI client directly to avoid deepeval's async
+                # _a_generate path, which fails on Windows/Python 3.12 with
+                # "coroutine was never awaited" for certain free models.
+                client = OpenAI(
+                    api_key=self.api_key.get_secret_value() if hasattr(self.api_key, 'get_secret_value') else self.api_key,
+                    base_url=self.base_url,
+                    max_retries=0,
+                )
+                completion = client.chat.completions.create(
+                    model=self.raw_model_name,
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0,
+                )
+                result = completion.choices[0].message.content or ""
+                cost = None
+                if getattr(completion, "usage", None):
+                    cost = self.calculate_cost(
+                        completion.usage.prompt_tokens,
+                        completion.usage.completion_tokens,
+                        response=completion,
+                    )
             except BudgetExceeded:
                 raise
             except Exception as exc:  # noqa: BLE001 - never leak the key in the message
                 raise JudgeError(f"OpenRouter judge call failed: {type(exc).__name__}") from exc
             self.calls += 1
-            self.input_tokens += getattr(cost, "input_tokens", None) or _estimate_tokens(prompt)
-            self.output_tokens += getattr(cost, "output_tokens", None) or _estimate_tokens(result)
+            self.input_tokens += _estimate_tokens(prompt)
+            self.output_tokens += _estimate_tokens(result)
             try:
                 self.cost_usd += float(cost or 0.0)
             except (TypeError, ValueError):
@@ -182,7 +211,7 @@ class OpenRouterJudge:
         key = openrouter_key()
         if not key:
             raise JudgeUnavailable("EVAL_OPENROUTER_API_KEY or OPENROUTER_API_KEY is not set")
-        self.model_name = model_name or os.environ.get("EVAL_JUDGE_MODEL") or "openai/gpt-4o-mini"
+        self.model_name = model_name or os.environ.get("EVAL_JUDGE_MODEL") or "perplexity/sonar"
         self.model = _budgeted_class()(
             model=self.model_name,
             api_key=key,

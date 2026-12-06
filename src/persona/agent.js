@@ -8,7 +8,7 @@ const { chat, OpenRouterError } = require('./openrouter');
 const { loadCache, saveCache, makeKey, getEntry, setEntry } = require('./cache');
 const ttsDefault = require('./tts');
 
-const DEFAULT_MODEL = 'openai/gpt-4o-mini';
+const DEFAULT_MODEL = 'particle-ai/particle-1:free';
 const DEFAULT_SOFT_MS = 6000;
 const DEFAULT_HARD_MS = 9000;
 const DEFAULT_TTS_RESERVE_MS = 2500;

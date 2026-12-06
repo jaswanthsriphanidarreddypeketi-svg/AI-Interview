@@ -39,7 +39,7 @@ scripted job answers, set `PERSONA_ENABLED=1` plus a test-only OpenRouter key:
 ```powershell
 $env:PERSONA_ENABLED="1"
 $env:PERSONA_OPENROUTER_API_KEY="<candidate test key>"  # or OPENROUTER_API_KEY as a shared fallback
-$env:PERSONA_MODEL="openai/gpt-4o-mini"   # choose a fast model; latency is unverified without a key
+$env:PERSONA_MODEL="particle-ai/particle-1:free"   # free model; paid models return 402 on zero-credit keys
 $env:INTERVIEW_URL="<dedicated test invite>"
 npm run interview
 ```

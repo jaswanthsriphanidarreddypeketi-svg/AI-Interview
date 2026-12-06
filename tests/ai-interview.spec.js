@@ -98,12 +98,20 @@ test('bot candidate completes the AI interview and answers are verified', async 
   writeReport(dir, [{ candidate: 'bot-candidate', analysis: perf, final, browser: version, origin }], { title: 'WebRTC health during the interview', durationSec: run.durationSec });
   fs.renameSync(path.join(dir, 'report.html'), path.join(dir, 'webrtc-report.html'));
   const result = verifyRun({ expected: script.items, run, stored, thresholds: cfg.thresholds, cfg });
+  let evalData = null;
+  try {
+    evalData = JSON.parse(fs.readFileSync(path.join(dir, 'eval.json'), 'utf8'));
+  } catch { /* no eval.json yet */ }
   const file = writeQaReport(dir, {
     run, result, expected: script.items,
-    meta: { origin, perfReport: 'webrtc-report.html', script, scriptPath: SCRIPT, thresholds: cfg.thresholds, ...(personaAgent ? { persona: personaAgent.meta() } : {}) },
+    meta: { origin, perfReport: 'webrtc-report.html', script, scriptPath: SCRIPT, thresholds: cfg.thresholds, ...(personaAgent ? { persona: personaAgent.meta(), eval: evalData } : { eval: evalData }) },
   });
   await testInfo.attach('interview-report', { path: file, contentType: 'text/html' });
-  console.log(`\nVerdict: ${result.verdict.toUpperCase()}\nReport:  ${file}`);
+  const evalFile = path.join(dir, 'eval-report.html');
+  if (fs.existsSync(evalFile)) {
+    await testInfo.attach('eval-report', { path: evalFile, contentType: 'text/html' });
+  }
+  console.log(`\nVerdict: ${result.verdict.toUpperCase()}\nReport:  ${file}${evalData ? `\nEval report: ${evalFile}` : ''}`);
 
   const failing = result.checks.filter((c) => c.status === 'fail').map((c) => `${c.title} – ${c.detail}`);
   if (result.verdict === 'inconclusive' && process.env.ALLOW_INCONCLUSIVE !== '1') {

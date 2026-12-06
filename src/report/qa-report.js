@@ -249,6 +249,10 @@ ${metaTable}
 </main></body></html>`;
   const file = path.join(dir, 'interview-report.html');
   fs.writeFileSync(file, html);
+  // When eval data is available, write it as the primary eval HTML report.
+  if (evalData) {
+    writeEvalReport(dir, evalData);
+  }
   // Keep the inputs needed to regenerate this report after eval.json exists.
   // The evaluator result is passed through meta.eval for rendering only and is
   // not persisted here, so this file stays a stable report input.
@@ -259,4 +263,85 @@ ${metaTable}
   );
   return file;
 }
-module.exports = { writeQaReport, transcriptSourceLabel, modelFamily, personaJudgeWarning };
+/** Write an HTML report from a deepeval eval.json. Replaces the traditional QA
+ * report as the primary output when eval data is present. */
+function writeEvalReport(dir, evalData) {
+  fs.mkdirSync(dir, { recursive: true });
+  const statusColor = {
+    pass: '#12a150', warn: '#c77700', fail: '#d92d20',
+    skip: '#8a93a0', inconclusive: '#6b5ce7',
+  }[evalData.status] || '#666';
+  const verdictLabel = (s) => {
+    const map = { pass: 'PASS', warn: 'WARN', fail: 'FAIL', skip: 'SKIP', inconclusive: 'INCONCLUSIVE' };
+    return map[s] || String(s || '').toUpperCase();
+  };
+  const detailClass = (v) => (v === 'violated' ? 'violated' : v === 'followed' ? 'followed' : 'na');
+  const rows = (evalData.rules || []).map((r, i) => {
+    const cls = detailClass(r.verdict);
+    const mark = r.verdict === 'violated' ? '&#10007;' : r.verdict === 'followed' ? '&#10003;' : '\u2014';
+    return `<tr>
+      <td>${i + 1}</td>
+      <td><strong>${esc(r.id)}</strong></td>
+      <td>${esc(r.category)}</td>
+      <td>${esc(r.severity)}</td>
+      <td><span class="pill-${cls}">${mark} ${esc(r.verdict)}</span></td>
+      <td>${esc(r.reason || '')}</td>
+    </tr>`;
+  }).join('');
+  const hardRows = (evalData.hardViolations || []).map((v) => `<li><strong>${esc(v.id)}</strong> (${esc(v.source)}): ${esc(v.text)}</li>`).join('');
+  const notes = (evalData.notes || []).map((n) => `<li>${esc(n)}</li>`).join('');
+  const css = `
+* { box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, sans-serif; margin: 24px; color: #1a1a1a; }
+h1 { font-size: 22px; margin-bottom: 8px; }
+h2 { font-size: 16px; margin-top: 28px; margin-bottom: 8px; border-bottom: 1px solid #e3e6ea; padding-bottom: 4px; }
+table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+th, td { text-align: left; padding: 8px 10px; border: 1px solid #e3e6ea; font-size: 13px; }
+th { background: #f4f6f8; font-weight: 600; }
+td:nth-child(2) { font-family: ui-monospace, SFMono-Regular, monospace; }
+.meta td { background: #f9fafb; }
+.pill-violated { background: #d92d20; color: #fff; padding: 2px 6px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.pill-followed { background: #12a150; color: #fff; padding: 2px 6px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.pill-na { background: #8a93a0; color: #fff; padding: 2px 6px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.kpis { display: flex; gap: 16px; margin: 16px 0; }
+.kpi { border: 1px solid #e3e6ea; border-radius: 8px; padding: 12px 16px; flex: 1; }
+.kpi .v { font-size: 20px; font-weight: 700; }
+.kpi .l { font-size: 12px; color: #5b6472; margin-top: 2px; }
+.note { font-size: 12px; color: #5b6472; margin-top: 6px; }
+`;
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deepeval Evaluation Report</title>
+<style>${css}</style>
+</head>
+<body>
+<h1>Deepeval Evaluation Report</h1>
+<p style="color:#5b6472">Judge: ${esc(evalData.judge?.model || 'unknown')} · deepeval ${esc(evalData.stamp?.deepevalVersion || 'unknown')}</p>
+<div class="kpis">
+  <div class="kpi"><div class="v" style="color:${statusColor}">${verdictLabel(evalData.status)}</div><div class="l">Overall status</div></div>
+  <div class="kpi"><div class="v">${evalData.hardViolations?.length || 0}</div><div class="l">Hard violations</div></div>
+  <div class="kpi"><div class="v">${evalData.coverage?.judged || 0}/${evalData.coverage?.rules || 0}</div><div class="l">Rules judged</div></div>
+  <div class="kpi"><div class="v">${evalData.coverage?.notApplicable || 0}</div><div class="l">Not applicable</div></div>
+  <div class="kpi"><div class="v">${evalData.budget?.calls || 0}</div><div class="l">Judge calls</div></div>
+  <div class="kpi"><div class="v">${evalData.budget?.estimatedTokens || 0}</div><div class="l">Est. tokens</div></div>
+</div>
+<h2>Rule Results</h2>
+<table>
+<thead><tr><th>#</th><th>Rule ID</th><th>Category</th><th>Severity</th><th>Verdict</th><th>Reason</th></tr></thead>
+<tbody>${rows}</tbody>
+</table>
+<h2>Hard Violations (${evalData.hardViolations?.length || 0})</h2>
+${hardRows ? `<ul>${hardRows}</ul>` : '<p>None.</p>'}
+<h2>Notes</h2>
+<ul>${notes}</ul>
+<p class="note">Estimated cost: ${esc(String(evalData.estimatedCost ?? 'N/A'))} · Partial: ${evalData.budget?.partial ? 'yes' : 'no'} · Max tokens: ${esc(String(evalData.budget?.maxTokens))} · Max calls: ${esc(String(evalData.budget?.maxCalls))}</p>
+</body>
+</html>`;
+  const file = path.join(dir, 'eval-report.html');
+  fs.writeFileSync(file, html, 'utf8');
+  return file;
+}
+
+module.exports = { writeQaReport, writeEvalReport, transcriptSourceLabel, modelFamily, personaJudgeWarning };

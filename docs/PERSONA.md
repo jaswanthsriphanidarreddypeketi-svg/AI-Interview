@@ -9,7 +9,7 @@ check list are unchanged.
 ```powershell
 $env:PERSONA_ENABLED="1"
 $env:PERSONA_OPENROUTER_API_KEY="<candidate test key>"  # or OPENROUTER_API_KEY as a shared fallback
-$env:PERSONA_MODEL="openai/gpt-4o-mini"
+$env:PERSONA_MODEL="particle-ai/particle-1:free"
 $env:INTERVIEW_URL="<dedicated test invite>"
 npm run interview
 ```
