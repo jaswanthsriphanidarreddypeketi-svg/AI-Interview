@@ -245,6 +245,39 @@ const ackFallbackScenario = {
     { text: 'Thanks for sharing that background.', transcript: 'I have around two years of QA experience, mainly testing web applications and building Playwright automation.' },
   ],
 };
+
+// The transcript panel is replaced by the completion screen when the interview ends. The bot
+// must still report transcriptSource 'ui' and give every turn its candidate text from captures
+// made while the panel was open.
+const transcriptVanishScenario = {
+  simulateAudio: true,
+  speakMs: 250,
+  betweenMs: 200,
+  silenceMs: 400,
+  hideTranscriptOnDone: true,
+  questions: [
+    { text: 'What is your notice period?', transcript: notice },
+    { text: 'What is your greatest strength?', transcript: strengthAnswer },
+    { text: 'Describe a time you collaborated with developers on a release.', transcript: teamAnswer },
+    { text: "Thanks so much for your time today! That's all I had on my end.", noAnswer: true },
+  ],
+};
+
+// The inbound-energy probe is healthy (it returns values) and the AI's voice raises energy
+// during each message bubble, so the run must NOT report a flat-probe warning even though each
+// pre-speak gate sees silence once the AI has finished.
+const energyHealthyScenario = {
+  simulateAudio: true,
+  speakMs: 250,
+  betweenMs: 200,
+  silenceMs: 400,
+  questions: [
+    { text: 'What is your notice period?', bubbleMs: 250, voiceMs: 700, transcript: notice },
+    { text: 'What is your greatest strength?', bubbleMs: 250, voiceMs: 700, transcript: strengthAnswer },
+    { text: 'Describe a time you collaborated with developers on a release.', bubbleMs: 250, voiceMs: 700, transcript: teamAnswer },
+    { text: "Thanks so much for your time today! That's all I had on my end.", noAnswer: true },
+  ],
+};
 const repeatKeepAliveScenario = {
   speakMs: 250,
   betweenMs: 200,
@@ -486,6 +519,8 @@ function checkLengthBudget() {
   const keepAliveDiscardRun = await runBot('keepalive-negative-control', keepAliveKeepScenario, repeatScript, { settleMs: 200, cfg: { timing: gateTiming }, persona: personaStub(700), discardOnContinue: true });
   const cacheCalls = [];
   const cacheRun = await runBot('cache-reask', cacheReaskScenario, repeatScript, { settleMs: 200, cfg: { timing: gateTiming }, persona: personaStub(700, cacheCalls) });
+  const transcriptVanishRun = await runBot('transcript-vanish', transcriptVanishScenario, selectionScript, { settleMs: 200, cfg: { timing: gateTiming } });
+  const energyHealthyRun = await runBot('energy-healthy', energyHealthyScenario, selectionScript, { settleMs: 200, cfg: { timing: gateTiming } });
   const gateWaitTurn = gateWaitRun.turns[0];
   const continueTexts = gateContinueRun.asked.map((a) => a.text);
   const continueEvent = gateContinueRun.events.find((e) => e.type === 'ai-continued');
@@ -542,6 +577,8 @@ function checkLengthBudget() {
   console.log(`  keepalive-negative-control: turns=${keepAliveDiscardRun.turns.length} preludes=${keepAliveDiscardRun.prelude.length} ended=${keepAliveDiscardRun.ended}`);
   const cacheTurns = cacheRun.personaTurns || [];
   console.log(`  cache-reask: asked=${JSON.stringify(cacheRun.asked.map((a) => a.text))} turns=${cacheRun.turns.length} personaCalls=${cacheCalls.length} cached=${JSON.stringify(cacheTurns.map((p) => !!p.cached))}`);
+  console.log(`  transcript-vanish: source=${transcriptVanishRun.transcriptSource} turns=${transcriptVanishRun.turns.length} texts=${transcriptVanishRun.turns.map((t) => (t.transcriptText || '').slice(0, 28)).join(' | ')}`);
+  console.log(`  energy-healthy: heard=${energyHealthyRun.inboundEnergy.heard}/${energyHealthyRun.inboundEnergy.messages} changed=${energyHealthyRun.inboundEnergy.changed} flat=${!!energyHealthyRun.events.find((e) => e.type === 'audio-probe-flat')}`);
   console.log(`  overlaps (${BREAK_GATE ? 'BROKEN gate' : 'real gates'}) wait=${waitOverlap.count} continue=${continueOverlap.count} ack=${ackOverlap.count}`);
   console.log(`  overlaps (gate disabled) ${disabledOverlap.count}`);
 
@@ -594,7 +631,9 @@ function checkLengthBudget() {
     ['keep-alive while preparing: negative control (discardOnContinue) drops the answer, so the assertion can fail', keepAliveDiscardRun.turns.length === 0],
     ['one model call per question: re-ask of a discarded question reuses the prepared answer', cacheCalls.length === 2 && cacheRun.turns.length === 2 && cacheTurns.length === 2 && cacheTurns[1].cached === true],
     ['inbound energy audit: flat probe becomes a run-level warning', !!good.run.inboundEnergy && good.run.inboundEnergy.changed === false && good.run.events.some((e) => e.type === 'audio-probe-flat')],
-    ['inbound energy audit: real probe change is reported', !!gateWaitRun.inboundEnergy && gateWaitRun.inboundEnergy.changed === true && gateWaitRun.inboundEnergy.maxRate > 0],
+    ['inbound energy audit: real probe change is reported', !!gateWaitRun.inboundEnergy && gateWaitRun.inboundEnergy.changed === true && gateWaitRun.inboundEnergy.heard >= 1],
+    ['transcript panel vanishing at done still yields transcriptSource ui', transcriptVanishRun.transcriptSource === 'ui' && transcriptVanishRun.turns.length === 3 && transcriptVanishRun.turns.every((t) => t.transcriptText && t.transcriptText.length > 0)],
+    ['healthy probe that heard AI voice does not warn flat', energyHealthyRun.inboundEnergy.heard === 3 && energyHealthyRun.inboundEnergy.changed === true && !energyHealthyRun.events.some((e) => e.type === 'audio-probe-flat')],
     ['one-word AI reply', hmmTurn && hmmTurn.answerId === 'hmm'],
     ['split candidate lines joined', splitTurn && /careful and persistent/.test(splitTurn.transcriptText) && /check evidence/.test(splitTurn.transcriptText)],
     ['transcriptSource ui with candidate lines', bigRun.transcriptSource === 'ui'],

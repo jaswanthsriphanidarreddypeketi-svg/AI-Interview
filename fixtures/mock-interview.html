@@ -162,6 +162,12 @@ function ask() {
   if (qi >= questions.length) {
     $('question').textContent = '';
     $('done').style.display = 'block';
+    // Simulate the live completion screen replacing the transcript panel: the final read then
+    // returns no lines, so the bot must rely on captures made while the panel was open.
+    if (M.hideTranscriptOnDone) {
+      $('transcript').innerHTML = '';
+      $('transcriptPanel').style.display = 'none';
+    }
     return;
   }
   // Mimic the real interviewer: before the next question it sometimes emits a short

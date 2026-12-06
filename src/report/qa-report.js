@@ -210,8 +210,10 @@ function writeQaReport(dir, { run = {}, result = {}, expected = [], meta = {} } 
   const inbound = run.inboundEnergy || null;
   const inboundRow = inbound
     ? `<tr><td>Inbound audio probe</td><td>${inbound.probeAvailable
-      ? (inbound.changed ? `changed (max ${esc(inbound.maxRate)}/s, energy Δ${esc(inbound.energyDelta)})` : 'present, but never changed (gate used text timing)')
-      : 'unavailable (gate used text timing)'} · ${esc(inbound.turnsSampled)} turn(s) sampled</td></tr>`
+      ? (inbound.changed
+        ? `changed - AI voice heard on ${esc(inbound.heard)} of ${esc(inbound.messages)} AI message(s)`
+        : `present, but never rose during any AI message (${esc(inbound.heard)} of ${esc(inbound.messages)})`)
+      : 'unavailable during the run'} · ${esc(inbound.samples)} energy sample(s)</td></tr>`
     : '';
   const metaTable = `<h3>Run metadata</h3><table class="meta">
 <tr><td>Script file hash</td><td><code>${esc(scriptHash)}</code> · ${esc(scriptInfo.path)}</td></tr>

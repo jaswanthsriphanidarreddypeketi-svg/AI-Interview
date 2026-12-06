@@ -95,6 +95,116 @@ async function getTranscript(page, cfg) {
   return (await readTranscript(page, cfg)).lines;
 }
 
+/**
+ * Accumulates transcript snapshots while the interview runs.
+ *
+ * The live panel is replaced by the completion screen when the interview ends, so a single
+ * read at the end can return zero lines even though the panel had lines a moment earlier
+ * (this is exactly how run 1 lost its whole transcript). Merging snapshots also upgrades a
+ * partial line such as "Are you" to its completed text without duplicating it.
+ */
+function createTranscriptCollector() {
+  const lines = [];
+  const seen = new Set();
+  let aiName = '';
+  const keyOf = (l) => `${l.speaker}\u0000${Number.isFinite(l.at) ? l.at : ''}\u0000${l.text}`;
+  return {
+    merge(snapshot) {
+      if (!snapshot) return;
+      if (snapshot.aiName) aiName = snapshot.aiName;
+      for (const raw of snapshot.lines || []) {
+        const text = String(raw.text || '').trim();
+        if (!text) continue;
+        const key = keyOf({ ...raw, text });
+        if (seen.has(key)) continue;
+        const slot = lines.filter((l) => l.speaker === raw.speaker && l.at === raw.at);
+        const related = slot.find((l) => text.startsWith(l.text) || l.text.startsWith(text));
+        if (related) {
+          if (text.length > related.text.length) {
+            seen.delete(keyOf(related));
+            related.text = text;
+            if (raw.header) related.header = raw.header;
+            seen.add(keyOf(related));
+          }
+          continue;
+        }
+        const copy = { ...raw, text };
+        lines.push(copy);
+        seen.add(keyOf(copy));
+      }
+    },
+    snapshot() {
+      const finalAi = aiName || (lines[0] ? lines[0].speaker : '');
+      const out = lines.map((l) => ({ ...l, candidate: l.speaker !== finalAi }));
+      return {
+        aiName: finalAi,
+        speakerLabels: [...new Set(out.map((l) => l.speaker).filter(Boolean))],
+        lines: out,
+      };
+    },
+    size: () => lines.length,
+  };
+}
+
+/**
+ * Background sampler for window.__nova.inboundEnergy().
+ *
+ * Samples the cumulative inbound energy every 250 ms for the whole run. Each time the bot
+ * finishes reading an AI message the caller records the read time; the sampler attributes any
+ * energy rise since the previous read to that message's bubble (the AI only raises inbound
+ * energy while its voice is active, which is while its bubble is live).
+ *
+ * run.inboundEnergy reports "AI voice heard on N of M messages". A flat-probe warning is only
+ * emitted when M >= 3 and N == 0 - the probe worked but never heard the AI speak.
+ */
+function createInboundEnergySampler(page) {
+  const samples = [];
+  const messages = []; // { at, heard }
+  let running = true;
+  let lastReadAt = null;
+  const timer = setInterval(async () => {
+    if (!running) return;
+    const en = await page
+      .evaluate(() => (window.__nova && window.__nova.inboundEnergy ? window.__nova.inboundEnergy() : null))
+      .catch(() => null);
+    if (en && Number.isFinite(en.e)) samples.push({ ts: en.ts, e: en.e });
+  }, 250);
+  const timerUnref = timer.unref ? timer.unref() : null;
+  void timerUnref;
+  return {
+    /** Call when the bot has finished reading one AI message at time `at`. */
+    noteMessageRead(at) {
+      const start = lastReadAt ?? Date.now() - 30000;
+      const window = samples.filter((s) => s.ts >= start && s.ts <= at);
+      const heard =
+        window.length >= 2
+          ? Math.max(...window.map((s) => s.e)) - Math.min(...window.map((s) => s.e)) > 0.001
+          : false;
+      messages.push({ at, heard });
+      lastReadAt = at;
+    },
+    stop() {
+      running = false;
+      clearInterval(timer);
+    },
+    snapshot() {
+      const M = messages.length;
+      const N = messages.filter((m) => m.heard).length;
+      const probeAvailable = samples.length > 0;
+      return {
+        probeAvailable,
+        messages: M,
+        heard: N,
+        changed: samples.length >= 2
+          ? Math.max(...samples.map((s) => s.e)) - Math.min(...samples.map((s) => s.e)) > 0.001
+          : false,
+        samples: samples.length,
+        flat: M >= 3 && N === 0,
+      };
+    },
+  };
+}
+
 async function openTranscript(page, cfg, log, { quiet = false } = {}) {
   let count = await page.locator(cfg.selectors.transcriptLine).count().catch(() => 0);
   if (count) return { opened: false, count };
@@ -368,12 +478,16 @@ async function nextFinishedMessage(page, cfg, st) {
 }
 
 /** Wait for one finished AI message (or the completion screen). */
-async function waitForAiMessage(page, cfg, st, timeoutMs, log) {
+async function waitForAiMessage(page, cfg, st, timeoutMs, log, onTick, onMessage) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    if (onTick) await onTick();
     if (await isDone(page, cfg.selectors.done)) return { kind: 'done' };
     const text = await nextFinishedMessage(page, cfg, st);
-    if (text) return { kind: 'message', raw: text, text: cleanQuestion(cfg, text) };
+    if (text) {
+      if (onMessage) onMessage(text);
+      return { kind: 'message', raw: text, text: cleanQuestion(cfg, text) };
+    }
     await sleep(150);
   }
   log(`waiting for the interviewer to speak (${Math.round(timeoutMs / 1000)}s)`);
@@ -438,6 +552,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   let firstAiAt = null;
   let lastTurnEnd = t0;
   const chat = newChatState();
+  const energySampler = createInboundEnergySampler(page);
   // Ack fallback: an ignored acknowledgement becomes the question if no further AI
   // message arrives within ackFallbackMs (prevents cut-off texts from timing out).
   let pendingAck = null;
@@ -462,6 +577,28 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   const opened = await openTranscript(page, cfg, log, { quiet: true });
   if (opened.opened) log('transcript panel opened (it starts empty; lines are read as the interview progresses)');
   else if (!opened.count) log('WARN: transcript panel could not be opened; answer fidelity will be reported as unchecked');
+
+  // Keep a running copy of the transcript. The live panel can disappear when the completion
+  // screen appears, so the final read alone is not reliable.
+  const transcriptCollector = createTranscriptCollector();
+  const TRANSCRIPT_CAPTURE_MS = 1000;
+  let lastTranscriptCaptureAt = 0;
+  let lastNonEmptyLines = 0;
+  const captureTranscript = async ({ force = false } = {}) => {
+    const now = Date.now();
+    if (!force && now - lastTranscriptCaptureAt < TRANSCRIPT_CAPTURE_MS) return;
+    lastTranscriptCaptureAt = now;
+    const snapshot = await readTranscript(page, cfg);
+    if (snapshot.lines.length) {
+      lastNonEmptyLines = snapshot.lines.length;
+      transcriptCollector.merge(snapshot);
+    } else if (lastNonEmptyLines > 0) {
+      // The panel had lines earlier but is now empty: the completion screen replaced it.
+      log('WARN: transcript panel closed mid-run; keeping the lines captured before it closed');
+    }
+  };
+  const onTick = () => captureTranscript();
+  await captureTranscript({ force: true });
 
   const isExpectedQuestion = (t) => expected.some((e) => similarity(t, e.question) >= cfg.thresholds.sameQuestion);
   const isQuestionText = (t) => looksLikeQuestion(t) || isExpectedQuestion(t);
@@ -530,7 +667,8 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       const waitTimeout = pendingAck
         ? Math.max(100, ackFallbackMs - (Date.now() - pendingAck.at))
         : cfg.timing.aiMaxWaitMs;
-      const r = await waitForAiMessage(page, cfg, chat, waitTimeout, log);
+      const r = await waitForAiMessage(page, cfg, chat, waitTimeout, log, onTick,
+        (m) => energySampler.noteMessageRead(Date.now()));
       if (r.kind === 'done') { ended = 'done'; break; }
       if (r.kind === 'timeout') continue;
       msg = r;
@@ -547,6 +685,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
 
     // The outro bubble disappears from the DOM once the completion panel appears.
     if (cfg.doneText && (cfg.doneText.test(raw) || cfg.doneText.test(chunk))) {
+      await captureTranscript({ force: true });
       ended = 'done';
       lastQ = chunk;
       lastRawQ = raw || chunk;
@@ -734,7 +873,8 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       events.push({ at: stamp(t0), type: 'ai-continued', question: q, regate: regates });
       log(`ai-continued (re-gate ${regates}/${MAX_REGATES}); classifying the new message`);
 
-      const cont = await waitForAiMessage(page, cfg, chat, Math.min(Number(cfg.timing.aiMaxWaitMs) || 15000, 15000), log);
+      const cont = await waitForAiMessage(page, cfg, chat, Math.min(Number(cfg.timing.aiMaxWaitMs) || 15000, 15000), log, onTick,
+        (m) => energySampler.noteMessageRead(Date.now()));
       if (cont.kind === 'done') { ended = 'done'; discarded = true; break; }
       if (cont.kind === 'timeout') {
         log('ai-continued but no finished message was readable; re-gating');
@@ -745,6 +885,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       if (!ctext) continue;
 
       if (cfg.doneText && (cfg.doneText.test(craw) || cfg.doneText.test(ctext))) {
+        await captureTranscript({ force: true });
         events.push({ at: stamp(t0), type: 'outro', text: craw || ctext });
         log(`interview outro detected: "${ctext.slice(0, 90)}"`);
         ended = 'done';
@@ -871,7 +1012,8 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       }
       const remaining = cfg.timing.questionTimeoutMs - (Date.now() - waitStart);
       const ackLeft = pendingAck ? Math.max(100, ackFallbackMs - (Date.now() - pendingAck.at)) : 15000;
-      const r = await waitForAiMessage(page, cfg, chat, Math.min(remaining, 15000, ackLeft), log);
+      const r = await waitForAiMessage(page, cfg, chat, Math.min(remaining, 15000, ackLeft), log, onTick,
+        (m) => energySampler.noteMessageRead(Date.now()));
       if (r.kind === 'done') { ended = 'done'; moved = true; turn.nextQuestionAt = stamp(t0); break; }
       if (r.kind === 'timeout') continue;
 
@@ -880,6 +1022,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       if (!text2) continue;
 
       if (cfg.doneText && (cfg.doneText.test(raw2) || cfg.doneText.test(text2))) {
+        await captureTranscript({ force: true });
         pendingAck = null;
         events.push({ at: stamp(t0), type: 'outro', text: raw2 || text2 });
         log(`interview outro detected: "${text2.slice(0, 90)}"`);
@@ -918,17 +1061,22 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     turn.timedOut = timedOut;
     turn.nextQuestionLatencyMs = moved ? Date.now() - speakEnd : null;
     turns.push(turn);
+    await captureTranscript({ force: true });
     if (timedOut) { ended = 'timeout'; break; }
     if (ended === 'done') break;
   }
   if (ended === 'unknown') ended = 'max-time';
   await sleep(cfg.timing.transcriptSettleMs);
   await openTranscript(page, cfg, log, { quiet: true }); // make sure the panel is open for the final read
-  let transcript = await readTranscript(page, cfg);
-  if (!transcript.lines.length) {
+  // Merge one last snapshot, then use the collector. If the completion screen already replaced
+  // the panel this read is empty, but the incremental captures from during the run survive.
+  let finalRead = await readTranscript(page, cfg);
+  if (!finalRead.lines.length) {
     await sleep(1500);
-    transcript = await readTranscript(page, cfg);
+    finalRead = await readTranscript(page, cfg);
   }
+  transcriptCollector.merge(finalRead);
+  const transcript = transcriptCollector.snapshot();
   // The outro bubble is removed the instant the completion panel appears. Recover it from the
   // transcript so it is still logged as an event (and never answered).
   if (ended === 'done' && !events.some((e) => e.type === 'outro')) {
@@ -943,25 +1091,21 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   assignTranscript(turns, transcript.lines, firstAiAt);
   const transcriptSource = transcript.lines.some((l) => l.candidate) ? 'ui' : 'none';
 
-  // Run-level inbound-audio audit: if the probe never changed, the gate could only use text
-  // timing and cannot actually hear when Neha stops talking. Say so once, loudly.
-  const gateAudio = turns.map((t) => t.gate && t.gate.audio).filter(Boolean);
-  const probeAvailable = gateAudio.some((a) => a.available);
-  const probeChanged = gateAudio.some((a) => a.changed || Number(a.maxRate) > 0);
-  const flatProbe = turns.length > 0 && gateAudio.length === turns.length && !probeChanged;
-  const energyDeltas = gateAudio.map((a) => (Number.isFinite(a.firstE) && Number.isFinite(a.lastE) ? a.lastE - a.firstE : 0));
+  // Stop the background inbound-energy sampler and report what it heard during AI message bubbles.
+  energySampler.stop();
+  const energyReport = energySampler.snapshot();
   const inboundEnergy = {
-    probeAvailable,
-    changed: probeChanged,
-    maxRate: gateAudio.length ? Math.max(...gateAudio.map((a) => Number(a.maxRate) || 0)) : 0,
-    energyDelta: energyDeltas.length ? Math.max(...energyDeltas) : 0,
-    turnsSampled: gateAudio.length,
+    probeAvailable: energyReport.probeAvailable,
+    changed: energyReport.changed,
+    messages: energyReport.messages,
+    heard: energyReport.heard,
+    samples: energyReport.samples,
   };
-  if (flatProbe) {
-    const detail = probeAvailable
-      ? 'window.__nova.inboundEnergy() never changed during any pre-speak gate'
-      : 'window.__nova.inboundEnergy() was unavailable during every pre-speak gate';
-    log(`WARN: ${detail}; the gate could not hear the AI and used text timing only (${turns.length} turn(s), maxRate 0)`);
+  if (energyReport.flat) {
+    const detail = energyReport.probeAvailable
+      ? 'window.__nova.inboundEnergy() was available but never rose during any AI message bubble'
+      : 'window.__nova.inboundEnergy() was unavailable during the whole run';
+    log(`WARN: ${detail} (${energyReport.heard} of ${energyReport.messages} AI messages heard)`);
     events.push({ at: stamp(t0), type: 'audio-probe-flat', text: detail });
   }
 
