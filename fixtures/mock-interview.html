@@ -19,6 +19,15 @@ body{font:16px system-ui;margin:30px}
 // a header <p> with "<speaker> · mm:ss" and a body <p> inside each transcript line.
 // The live question bubble is removed when the AI finishes speaking.
 // Test data is injected as window.__mock = { questions, transcripts, ... }.
+//
+// Voice simulation (opt-in with `simulateAudio: true`):
+//   M.voiceMs / q.voiceMs  - how long inbound AI audio keeps rising (default: bubble time)
+//   M.bubbleMs / q.bubbleMs - how long the text bubble stays visible (default: M.speakMs)
+//   q.nextAfterMs          - the AI starts the NEXT message this long after this bubble clears,
+//                            without waiting for an answer (models the AI continuing on its own).
+//   window.__mockAudio.start(ms, rate) / .stop() / .isActive() control the energy probe manually.
+// window.__mockTrace() records every bot utterance and every AI audio/bubble window, so a test
+// can assert the bot never speaks while either is active.
 const M = window.__mock || {};
 const questions = (M.questions || []).map((q) => (typeof q === 'string' ? { text: q } : q));
 const transcripts = M.transcripts || [];
@@ -28,6 +37,51 @@ const $ = (id) => document.getElementById(id);
 const panelNow = () => Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
 const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
+// ---- controllable inbound audio energy -------------------------------------------------
+const simulateAudio = !!M.simulateAudio;
+const trace = { speaks: [], windows: [] };
+const audio = { e: 0, last: Date.now(), until: 0, rate: 0.05 };
+const mark = (kind, from, to) => trace.windows.push({ kind, from, to });
+
+(function hookNova() {
+  const nova = window.__nova || (window.__nova = {});
+  nova.inboundEnergy = async () => {
+    const now = Date.now();
+    const dt = Math.max(0, (now - audio.last) / 1000);
+    audio.last = now;
+    if (now < audio.until) audio.e += audio.rate * dt; // cumulative energy only rises while "speaking"
+    return { e: audio.e, ts: now };
+  };
+})();
+
+(function hookVoice() {
+  const v = window.__voice;
+  if (!v || typeof v.speak !== 'function' || v.__traceWrapped) return;
+  const orig = v.speak.bind(v);
+  v.speak = async (b64) => {
+    const rec = { at: Date.now(), end: null };
+    trace.speaks.push(rec);
+    try { return await orig(b64); } finally { rec.end = Date.now(); }
+  };
+  v.__traceWrapped = true;
+})();
+
+function startVoice(ms) {
+  if (!simulateAudio || !(ms > 0)) return;
+  const now = Date.now();
+  audio.until = Math.max(audio.until, now + ms);
+  mark('voice', now, audio.until);
+}
+
+window.__mockAudio = {
+  start: (ms, rate) => { if (Number.isFinite(rate)) audio.rate = rate; startVoice(ms); },
+  stop: () => { audio.until = 0; },
+  isActive: () => Date.now() < audio.until,
+  energy: () => ({ e: audio.e, ts: Date.now() }),
+};
+window.__mockTrace = () => ({ speaks: trace.speaks.slice(), windows: trace.windows.slice() });
+
+// ---- transcript panel ------------------------------------------------------------------
 function render() {
   if (!panelOpen) return;
   const box = $('transcript');
@@ -67,31 +121,12 @@ function rms() {
   return Math.sqrt(s / buf.length);
 }
 
-let ackFor = -1;
-function ask() {
-  if (qi >= questions.length) {
-    $('question').textContent = '';
-    $('done').style.display = 'block';
-    return;
-  }
-  // Mimic the real interviewer: before the next question it sometimes emits a short
-  // acknowledgement that is NOT a question. The bot must not answer these.
-  if (M.acks && qi > 0 && ackFor !== qi) {
-    ackFor = qi;
-    const ack = 'Thanks for sharing that background.';
-    $('question').textContent = ack;
-    addLine('Neha', ack);
-    $('ai-speaking').style.display = 'block';
-    setTimeout(() => {
-      $('ai-speaking').style.display = 'none';
-      $('question').textContent = '';
-      setTimeout(ask, M.betweenMs === undefined ? 350 : M.betweenMs);
-    }, M.speakMs === undefined ? 500 : M.speakMs);
-    return;
-  }
-  const q = questions[qi++];
-  // Simulate the real app streaming a long message in segments: the bubble is briefly
-  // cleared between segments. The bot must treat this as ONE message, not several.
+// ---- AI turn ---------------------------------------------------------------------------
+const ms = (v, fallback) => (v === undefined ? fallback : v);
+
+/** Show the bubble (optionally streamed in segments) and return the bubble duration. */
+function showText(q, bubbleMs) {
+  mark('bubble', Date.now(), Date.now() + bubbleMs);
   if (Array.isArray(q.segments) && q.segments.length > 1) {
     let si = 0;
     const step = () => {
@@ -106,18 +141,55 @@ function ask() {
   } else {
     $('question').textContent = q.text;
   }
-  addLine('Neha', q.truncateAi ? `${q.text.slice(0, 16)}…` : q.text);
+  setTimeout(() => { $('question').textContent = ''; }, bubbleMs); // bubble removed when the AI finishes
+  return bubbleMs;
+}
+
+/** Emit one AI message: text for bubbleMs, voice energy for voiceMs. Returns the voice length. */
+function aiMessage(q, defaults) {
+  const bubbleMs = ms(q.bubbleMs, ms(M.bubbleMs, ms(M.speakMs, defaults.bubbleMs)));
+  const voiceMs = ms(q.voiceMs, ms(M.voiceMs, bubbleMs));
+  startVoice(voiceMs);
   $('ai-speaking').style.display = 'block';
+  showText(q, bubbleMs);
+  addLine('Neha', q.truncateAi ? `${q.text.slice(0, 16)}…` : q.text);
+  setTimeout(() => { $('ai-speaking').style.display = 'none'; }, Math.max(bubbleMs, voiceMs));
+  return { bubbleMs, voiceMs, totalMs: Math.max(bubbleMs, voiceMs) };
+}
+
+let ackFor = -1;
+function ask() {
+  if (qi >= questions.length) {
+    $('question').textContent = '';
+    $('done').style.display = 'block';
+    return;
+  }
+  // Mimic the real interviewer: before the next question it sometimes emits a short
+  // acknowledgement that is NOT a question. The bot must not answer these.
+  if (M.acks && qi > 0 && ackFor !== qi) {
+    ackFor = qi;
+    const ack = 'Thanks for sharing that background.';
+    const t = aiMessage({ text: ack }, { bubbleMs: 500 });
+    setTimeout(() => {
+      setTimeout(ask, M.betweenMs === undefined ? 350 : M.betweenMs);
+    }, t.totalMs);
+    return;
+  }
+  const q = questions[qi++];
+  const t = aiMessage(q, { bubbleMs: 500 });
+  // The AI continues on its own after this message: do not listen for an answer to it.
+  if (q.nextAfterMs !== undefined) {
+    setTimeout(ask, t.bubbleMs + q.nextAfterMs);
+    return;
+  }
   setTimeout(() => {
-    $('ai-speaking').style.display = 'none';
-    $('question').textContent = ''; // the live bubble is removed when the AI finishes speaking
     if (q.noAnswer) {
       if (q.done) { $('done').style.display = 'block'; return; }
       setTimeout(ask, M.betweenMs === undefined ? 350 : M.betweenMs);
       return;
     }
     listen(q);
-  }, M.speakMs === undefined ? 500 : M.speakMs);
+  }, t.totalMs);
 }
 
 function listen(q) {
@@ -143,6 +215,7 @@ window.__mockState = () => ({
   lines: lines.length,
   done: $('done').style.display,
   question: $('question').textContent,
+  audioActive: window.__mockAudio.isActive(),
   chat: window.__qaChat ? window.__qaChat.snapshot() : null,
 });
 

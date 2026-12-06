@@ -8,6 +8,7 @@ module.exports = {
     aiNameCaption: 'p.text-lg.text-white.font-semibold', // e.g. "Neha – AI Interviewer"
     done: "text=/that['’]s all I had|thanks so much for your time|thank you for your time|we've covered everything|interview (is )?(complete|completed|submitted|finished)/i",
     submitAnswer: null,                             // only if the app needs a button after speaking
+    aiSpeaking: null,                               // real selector for the AI "speaking" indicator; null until found
   },
 
   // The chat bubble is removed from the DOM when Neha finishes speaking, so the locator above can
@@ -36,11 +37,6 @@ module.exports = {
     }
     return s;
   },
-
-  // Audio/speech gates for the AI-finished condition.
-  aiEnergyRate: 0.0005,   // inbound audio energy/sec considered "speaking"
-  aiSilenceMs: 3000,     // AI must be quiet this long before we accept the turn ended
-  aiSpeaking: null,      // real selector for the AI "speaking" indicator; null until found
 
   timing: {
     interviewMaxMs: 16 * 60 * 1000,   // hard stop; the UI limit is 15:00

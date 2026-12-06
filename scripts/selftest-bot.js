@@ -14,6 +14,9 @@ const base = require('../src/config/interview.config');
 require('./make-test-audio'); // creates the short mock recordings if they are missing
 
 const HTML = fs.readFileSync(path.join(__dirname, '../fixtures/mock-interview.html'), 'utf8');
+// Test-only negative control: run the gate-wait scenario with the gate disabled so the
+// "never speaks while active" assertion is exercised and must FAIL. Never used in CI.
+const BREAK_GATE = process.env.SELFTEST_BREAK_GATE === '1';
 const botScript = {
   items: [
     { id: 'q1', question: 'Tell me about yourself and your background in software testing.', answer: 'I have two years of experience testing web applications and I enjoy building automation frameworks with Playwright.', audio: 'test-q1.wav', type: 'main', intents: ['background', 'experience'] },
@@ -174,21 +177,92 @@ const noCandidateScenario = {
   ],
 };
 
-async function runBot(name, scenario, script = botScript) {
+// ---- pre-speak gate scenarios (real inbound audio via the mock's energy probe) ----
+const gateQuestion = 'What is your notice period?';
+const gateWaitScenario = {
+  simulateAudio: true,
+  speakMs: 250,
+  betweenMs: 200,
+  silenceMs: 400,
+  questions: [{ text: gateQuestion, bubbleMs: 250, voiceMs: 1300, transcript: notice }],
+};
+const gateContinueScenario = {
+  simulateAudio: true,
+  speakMs: 300,
+  betweenMs: 200,
+  silenceMs: 400,
+  questions: [
+    // The AI sends a second message on its own while the persona answer is being prepared.
+    { text: gateQuestion, bubbleMs: 300, voiceMs: 300, nextAfterMs: 350 },
+    { text: 'What is your greatest strength?', bubbleMs: 300, voiceMs: 300, transcript: strengthAnswer },
+  ],
+};
+const ackFallbackScenario = {
+  speakMs: 250,
+  betweenMs: 200,
+  silenceMs: 400,
+  questions: [
+    // Cut off by the UI: no "?" and no question-word start, so it looks like an acknowledgement.
+    { text: 'Thanks for sharing that background.', transcript: 'I have around two years of QA experience, mainly testing web applications and building Playwright automation.' },
+  ],
+};
+
+const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+const personaStub = (llmMs) => ({
+  answer: async ({ question, turnIndex }) => {
+    await delay(llmMs); // model the persona LLM delay the gate must tolerate
+    return {
+      ok: true,
+      text: `Stub answer ${turnIndex + 1} for ${question}`,
+      audioFile: path.join(__dirname, '../fixtures/answers/test-q1.wav'),
+      source: 'persona',
+      llmMs,
+      ttsMs: 0,
+      totalMs: llmMs,
+    };
+  },
+  meta: () => ({ model: 'selftest/stub' }),
+});
+const noGate = async () => ({
+  ok: true, reason: 'gates-passed', waitedMs: 0, signals: [],
+  audio: { available: true, samples: 0, maxRate: 0, lastRate: 0 },
+  finalText: '', bubbleGone: true, partial: false, truncated: false, indicatorSeen: false,
+});
+
+/** Bot utterances that began while AI audio or the AI bubble was active. */
+function activeOverlaps(trace) {
+  if (!trace) return { count: -1, speaks: [] };
+  const windows = trace.windows.filter((w) => w.kind === 'voice' || w.kind === 'bubble');
+  const speaks = trace.speaks.filter((s) => windows.some((w) => s.at >= w.from && s.at < w.to));
+  return { count: speaks.length, speaks };
+}
+
+async function runBot(name, scenario, script = botScript, opts = {}) {
+  const overrides = opts.cfg || {};
+  const mockCfg = {
+    ...cfg,
+    ...overrides,
+    selectors: { ...cfg.selectors, ...(overrides.selectors || {}) },
+    timing: { ...cfg.timing, ...(overrides.timing || {}) },
+  };
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ permissions: ['microphone', 'camera'], viewport: { width: 1280, height: 720 } });
   await installVoice(context); await installMonitor(context);
-  await installChatCapture(context, cfg.selectors.question);
+  await installChatCapture(context, mockCfg.selectors.question, { settleMs: opts.settleMs === undefined ? 2000 : opts.settleMs });
   await context.addInitScript(`window.__mock = ${JSON.stringify(scenario)};`);
   await context.route('https://mock.local/**', (r) => r.fulfill({ body: HTML, contentType: 'text/html' }));
   const page = await context.newPage();
   await page.goto('https://mock.local/');
   await page.getByRole('button', { name: /start interview/i }).click();
-  const runLog = await runInterviewBot(page, cfg, script, {
+  const runLog = await runInterviewBot(page, mockCfg, script, {
     answersDir: path.join(__dirname, '../fixtures/answers'),
     checkAudioHashes: false, // synthetic selftest reuses a few real recordings for many different texts
     log: (m) => console.log(`  [${name}] ${m}`),
+    persona: opts.persona || null,
+    gateBeforeSpeaking: opts.gateBeforeSpeaking || undefined,
   });
+  const uiTrace = await page.evaluate(() => (window.__mockTrace ? window.__mockTrace() : null)).catch(() => null);
+  Object.defineProperty(runLog, 'uiTrace', { value: uiTrace, enumerable: false });
   await browser.close();
   return runLog;
 }
@@ -343,6 +417,21 @@ function checkLengthBudget() {
   const bubble = verifyAndWrite('bubble', bubbleRun, selectionScript);
   const noneRun = await runBot('noCandidate', noCandidateScenario, selectionScript);
   const none = verifyAndWrite('noCandidate', noneRun, selectionScript);
+  // Gate scenarios: short settle so the finished message is committed while the voice still lingers.
+  const gateTiming = { aiSilenceMs: 300, aiMaxWaitMs: 8000, questionTimeoutMs: 10000 };
+  const gateWaitRun = BREAK_GATE
+    ? await runBot('gate-broken', gateWaitScenario, selectionScript, { settleMs: 200, gateBeforeSpeaking: noGate, cfg: { timing: gateTiming } })
+    : await runBot('gate-wait', gateWaitScenario, selectionScript, { settleMs: 200, cfg: { timing: gateTiming } });
+  const gateContinueRun = await runBot('gate-continue', gateContinueScenario, selectionScript, { settleMs: 200, cfg: { timing: gateTiming }, persona: personaStub(700) });
+  const ackFallbackRun = await runBot('gate-ack-fallback', ackFallbackScenario, selectionScript, { settleMs: 200, cfg: { timing: { ...gateTiming, ackFallbackMs: 1500 } } });
+  const gateDisabledRun = await runBot('gate-disabled', gateWaitScenario, selectionScript, { settleMs: 200, gateBeforeSpeaking: noGate, cfg: { timing: gateTiming } });
+  const gateWaitTurn = gateWaitRun.turns[0];
+  const continueTexts = gateContinueRun.asked.map((a) => a.text);
+  const continueEvent = gateContinueRun.events.find((e) => e.type === 'ai-continued');
+  const waitOverlap = activeOverlaps(gateWaitRun.uiTrace);
+  const continueOverlap = activeOverlaps(gateContinueRun.uiTrace);
+  const ackOverlap = activeOverlaps(ackFallbackRun.uiTrace);
+  const disabledOverlap = activeOverlaps(gateDisabledRun.uiTrace);
   const edge = Object.entries(scenarios()).map(([name, runLog]) => verifyAndWrite(name, runLog));
   const all = [good, bad, acks, big, bubble, none, ...edge];
   for (const r of all) {
@@ -375,6 +464,14 @@ function checkLengthBudget() {
     },
   });
   const familyHtml = fs.readFileSync(familyFile, 'utf8');
+  console.log('\n== pre-speak gate (mock audio)');
+  if (BREAK_GATE) console.log('  !! SELFTEST_BREAK_GATE=1: gate disabled for the gate-wait scenario (negative control)');
+  console.log(`  gate-wait: turn=${gateWaitTurn ? gateWaitTurn.question : 'none'} reason=${gateWaitTurn && gateWaitTurn.gate.reason} waitedMs=${gateWaitTurn && gateWaitTurn.gate.waitedMs} captureToSpeakMs=${gateWaitTurn && gateWaitTurn.captureToSpeakMs}`);
+  console.log(`  gate-continue: asked=${JSON.stringify(continueTexts)} turns=${gateContinueRun.turns.length} speaks=${gateContinueRun.uiTrace ? gateContinueRun.uiTrace.speaks.length : 'no-trace'} ai-continued=${continueEvent ? continueEvent.question : 'none'}`);
+  console.log(`  gate-ack-fallback: turns=${ackFallbackRun.turns.length} fromAckFallback=${ackFallbackRun.turns[0] && ackFallbackRun.turns[0].fromAckFallback} ended=${ackFallbackRun.ended}`);
+  console.log(`  overlaps (real gates) wait=${waitOverlap.count} continue=${continueOverlap.count} ack=${ackOverlap.count}`);
+  console.log(`  overlaps (gate disabled) ${disabledOverlap.count}`);
+
   const checks = [
     ['length budget', budget.ok],
     ['good PASS', good.result.verdict === 'pass'],
@@ -413,6 +510,11 @@ function checkLengthBudget() {
     ['prelude recorded', bubbleRun.prelude.length === 1 && bubbleRun.prelude[0].answerId === 'intro'],
     ['gate trace fields present on turns', good.run.turns.every((t) => t.gate && typeof t.gate.reason === 'string' && typeof t.captureToSpeakMs === 'number' && typeof t.finalTextRefreshed === 'boolean')],
     ['gate reason is gates-passed on a settled mock', good.run.turns.every((t) => t.gate.reason === 'gates-passed')],
+    ['gate: waits out a 1s voice that lingers after the bubble is gone', !!gateWaitTurn && gateWaitTurn.gate.reason === 'gates-passed' && gateWaitTurn.gate.waitedMs >= 800 && gateWaitTurn.captureToSpeakMs >= 800],
+    ['gate: ai-continued discards the prepared answer (nothing spoken, question not marked answered)', gateContinueRun.asked.length === 1 && gateContinueRun.turns.length === 1 && continueTexts[0] === 'What is your greatest strength?' && !!continueEvent && !!gateContinueRun.uiTrace && gateContinueRun.uiTrace.speaks.length === 1],
+    ['gate: ignored acknowledgement answered via ack fallback', ackFallbackRun.turns.length === 1 && ackFallbackRun.turns[0].fromAckFallback === true && ackFallbackRun.asked[0].fromAckFallback === true && ackFallbackRun.ended === 'done'],
+    ['gate: never speaks while AI audio or bubble is active', waitOverlap.count === 0 && continueOverlap.count === 0 && ackOverlap.count === 0],
+    ['gate: negative control (gate disabled) does overlap, so the assertion can fail', disabledOverlap.count > 0],
     ['one-word AI reply', hmmTurn && hmmTurn.answerId === 'hmm'],
     ['split candidate lines joined', splitTurn && /careful and persistent/.test(splitTurn.transcriptText) && /check evidence/.test(splitTurn.transcriptText)],
     ['transcriptSource ui with candidate lines', bigRun.transcriptSource === 'ui'],

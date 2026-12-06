@@ -11,13 +11,19 @@
 //   ok:false, reason:'ai-continued' -> the AI started another message; do NOT speak, capture again
 //   ok:false, reason:'timeout'   -> never settled within cfg.timing.aiMaxWaitMs; caller decides (log + answer anyway)
 //
-// Needs: window.__qaChat.snapshot() -> { cur, streams, seq }  (src/qa/chat-capture.js)
-//        window.__nova.inboundEnergy() -> { e, ts }           (src/monitor/page-hook.js)
+// Needs: window.__qaChat.snapshot() -> { cur, streams, seq, total }  (src/qa/chat-capture.js)
+//        window.__nova.inboundEnergy() -> { e, ts }                  (src/monitor/page-hook.js)
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Finished-message counter: `total` if the capture exposes it (it never wraps), else `seq`. */
-const counterOf = (snap) => (Number.isFinite(snap.total) ? snap.total : (snap.seq || 0));
+/**
+ * Finished-message counter: `total` if the capture exposes it (it never wraps), else `seq`.
+ * opts.countKey forces one of them explicitly ('total' or 'seq').
+ */
+const counterOf = (snap, countKey) => {
+  if (countKey && Number.isFinite(snap[countKey])) return snap[countKey];
+  return Number.isFinite(snap.total) ? snap.total : (snap.seq || 0);
+};
 
 /** True when the text ends like a finished sentence (., ?, !, ellipsis, optionally followed by a quote/bracket). */
 const SENTENCE_END = /[.?!\u2026]["'\u201d\u2019)\]]*\s*$/;
@@ -44,11 +50,15 @@ async function gateBeforeSpeaking(page, cfg, opts = {}) {
   const maxWaitMs = T.aiMaxWaitMs ?? 90000;
   const energyRate = T.aiEnergyRate ?? 0.0005;
   const pollMs = opts.pollMs ?? 250;
-  // questionFinished: the question being answered was ALREADY a finished message (its bubble was removed
-  // before we got here). Then ANY live bubble text, or any finished message newer than baseSeq, is the AI
-  // talking again. baseSeq: the finished-message counter at the moment the question was read.
-  const questionFinished = !!opts.questionFinished;
-  const baseSeq = Number.isFinite(opts.baseSeq) ? opts.baseSeq : null;
+  // messageFinished (alias: questionFinished): the question being answered was ALREADY a finished
+  // message (its bubble was removed before we got here). Then ANY live bubble text, or any finished
+  // message newer than baseCount, is the AI talking again. baseCount (alias: baseSeq) is the
+  // finished-message counter at the moment the question was READ, not when this gate starts.
+  const questionFinished = !!(opts.messageFinished ?? opts.questionFinished);
+  const baseSeq = Number.isFinite(opts.baseCount)
+    ? opts.baseCount
+    : (Number.isFinite(opts.baseSeq) ? opts.baseSeq : null);
+  const countKey = opts.countKey || null;
 
   const t0 = Date.now();
   const signals = [];
@@ -80,7 +90,7 @@ async function gateBeforeSpeaking(page, cfg, opts = {}) {
     const snap = await rd.snap();
     if (snap) {
       const cur = snap.cur || '';
-      const seq = counterOf(snap);
+      const seq = counterOf(snap, countKey);
       if (!base) {
         base = { seq: baseSeq !== null ? baseSeq : seq, cur: questionFinished ? '' : cur };
         lastCur = base.cur;
@@ -141,7 +151,8 @@ async function gateBeforeSpeaking(page, cfg, opts = {}) {
 
   if (!result) result = finish(false, 'timeout');
   if (result.truncated) log('WARN: AI bubble ended without sentence-final punctuation (text may be cut off by the UI).');
-  if (!audio.available) log('WARN: no inbound audio probe; used text-stability fallback.');
+  // Only warn when the fallback was actually used. An early ai-continued break never samples audio.
+  if (signals.some((s) => s.name === 'audio-unavailable')) log('WARN: no inbound audio probe; used text-stability fallback.');
   log(`gate: ${result.reason} after ${result.waitedMs} ms (audio maxRate ${audio.maxRate.toFixed(5)}/s)`);
   return result;
 }

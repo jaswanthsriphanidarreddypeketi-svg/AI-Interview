@@ -89,6 +89,19 @@ const run = (readers, text, extra = {}) => gateBeforeSpeaking(null, cfg, { text,
   g = await run({ snap: textReader([[0, '', 1]]), energy: audioReader([]), speakingIndicator: async () => indicatorOn }, 'What is your notice period?');
   ok('speaking indicator blocks until it clears', g.ok && g.indicatorSeen && g.waitedMs >= 800, `waited ${g.waitedMs}`);
 
+  // --- requested option names: messageFinished / baseCount / countKey ---
+  g = await run({ snap: textReader([[0, '', 5]]), energy: audioReader([]) }, 'What is your notice period?', { messageFinished: true, baseCount: 5 });
+  ok('messageFinished + baseCount: finished question, nothing new -> released', g.ok, JSON.stringify(g));
+
+  g = await run({ snap: textReader([[0, '', 6]]), energy: audioReader([]) }, 'What is your notice period?', { messageFinished: true, baseCount: 5 });
+  ok('messageFinished + baseCount: a newer finished message -> ai-continued', !g.ok && g.reason === 'ai-continued', JSON.stringify(g));
+
+  g = await run({ snap: async () => ({ cur: '', streams: [], seq: 2, total: 9 }), energy: audioReader([]) }, 'What is your notice period?', { messageFinished: true, baseCount: 2, countKey: 'seq' });
+  ok('countKey "seq" ignores a larger total', g.ok, JSON.stringify(g));
+
+  g = await run({ snap: async () => ({ cur: '', streams: [], seq: 2, total: 9 }), energy: audioReader([]) }, 'What is your notice period?', { messageFinished: true, baseCount: 2 });
+  ok('without countKey the never-wrapping total is used (9 > 2) -> ai-continued', !g.ok && g.reason === 'ai-continued', JSON.stringify(g));
+
   console.log(failed ? `\nGATE SELFTEST FAILED (${failed})` : '\nGATE SELFTEST OK');
   process.exit(failed ? 1 : 0);
 })();
