@@ -46,8 +46,12 @@ module.exports = {
     interviewMaxMs: 16 * 60 * 1000,   // hard stop; the UI limit is 15:00
     questionTimeoutMs: 180 * 1000,    // how long we wait for the next question after answering
     aiSilenceMs: 3000,                // fallback: AI text must be unchanged this long before we answer
-    aiMaxWaitMs: 90 * 1000,           // give up waiting for the AI to finish
+    aiMaxWaitMs: 90 * 1000,           // give up waiting for the AI to finish (unchanged)
     transcriptSettleMs: 2500,         // let the transcript panel finish updating before the final read
+    aiEnergyRate: 0.0005,             // inbound audio energy/sec considered "speaking"
+    textStableMs: 1500,               // AI text must be unchanged this long before we accept it
+    noAudioStableMs: 4000,            // no audio probe: no text change this long => treat as settled
+    ackFallbackMs: 12000,             // ignored acknowledgement followed by silence => answer it
   },
 
   // Matching rules

@@ -3,71 +3,12 @@ const path = require('path');
 const { speak } = require('../voice');
 const { similarity, containment, normalize, answerHash } = require('./text');
 const { sleep } = require('../monitor');
+const { gateBeforeSpeaking } = require('./turn-gate');
 const BASE_CFG = require('../config/interview.config');
 
 const stamp = (t0) => Math.round((Date.now() - t0) / 100) / 10;
 const typeOf = (item) => (String((item && item.type) || 'main').toLowerCase() === 'followup' ? 'followup' : 'main');
 const REASK_TEXT = /circle back|let me ask (more )?directly|refocus|once more|repeat (that|the question)/i;
-
-/**
- * Returns true if the AI audio is quiet (energy below threshold for at least silenceMs).
- * Returns a promise that resolves to boolean.
- */
-async function isAiAudioQuiet(page, cfg) {
-  const energyRate = Number.isFinite(cfg.aiEnergyRate) ? cfg.aiEnergyRate : 0.0005;
-  const silenceMs = Number.isFinite(cfg.aiSilenceMs) ? cfg.aiSilenceMs : 3000;
-  const energyProbe = await page.evaluate(() => {
-    try {
-      return window.__nova && typeof window.__nova.inboundEnergy === 'function';
-    } catch (e) {
-      return false;
-    }
-  });
-
-  // If probe not available, we'll require 4000ms of no text growth (handled in caller)
-  if (!energyProbe) {
-    return { quiet: true, reason: 'probe not available' };
-  }
-
-  const start = Date.now();
-  let quietSince = null;
-
-  while (Date.now() - start < 5000) { // max wait 5s
-    const { e } = await page.evaluate(async () => {
-      try {
-        const rep = await window.__nova.inboundEnergy();
-        return { e: rep.e || 0 };
-      } catch (err) {
-        return { e: 0 };
-      }
-    });
-
-    if (e > energyRate) {
-      quietSince = null; // reset if energy spikes
-    } else {
-      if (quietSince === null) quietSince = Date.now();
-      else if (Date.now() - quietSince >= silenceMs) {
-        return { quiet: true, reason: 'continuous quiet' };
-      }
-    }
-    await sleep(100);
-  }
-  return { quiet: false, reason: 'timeout' };
-}
-
-/**
- * Returns true if the AI speaking indicator is not visible (or null if not set).
- */
-async function isAiSpeakingVisible(page, cfg) {
-  const sel = cfg.selectors.aiSpeaking;
-  if (!sel) return false;
-  try {
-    const visible = await page.locator(sel).first().isVisible();
-    return visible;
-  } catch (e) {
-    return false;
-  }
-}
 
 /** The in-page capture (src/qa/chat-capture.js) sees the bubble while it streams; prefer it. */
 async function readChat(page) {
@@ -116,24 +57,6 @@ function checkAnswerHashes(script, answersDir, { persona = false } = {}) {
     }
   }
   return { errors, warnings };
-}
-
-/** Returns the current live bubble as both raw (uncleaned) and cleaned question text. */
-async function readQuestion(page, cfg) {
-  const snap = await readChat(page);
-  if (snap) {
-    const raw = String(snap.cur || '').trim().replace(/\s+/g, ' ');
-    return { raw, text: raw ? cleanQuestion(cfg, raw) : '', snap };
-  }
-  // Fallback for pages without the capture script: newest NON-EMPTY bubble.
-  const loc = page.locator(cfg.selectors.question);
-  const count = await loc.count().catch(() => 0);
-  for (let k = 0; k < Math.min(5, count); k += 1) {
-    const t = await loc.nth(count - 1 - k).innerText({ timeout: 700 }).catch(() => '');
-    const raw = t.trim().replace(/\s+/g, ' ');
-    if (raw) return { raw, text: cleanQuestion(cfg, raw), snap: null };
-  }
-  return { raw: '', text: '', snap: null };
 }
 
 async function isDone(page, sel) { return page.locator(sel).first().isVisible().catch(() => false); }
@@ -418,42 +341,6 @@ async function waitForAiMessage(page, cfg, st, timeoutMs, log) {
   return { kind: 'timeout' };
 }
 
-/**
- * Capture one AI turn. The bubble is removed when Neha finishes speaking, so removal
- * (with a new stream seq) is the primary end signal. "Ends with ? and no growth" is
- * only a fallback, and it now requires cfg.timing.aiSilenceMs of no growth.
- */
-async function captureTurn(page, cfg, accept, log, startSnap) {
-  const start = Date.now();
-  const silenceMs = Number.isFinite(cfg.timing.aiSilenceMs) ? cfg.timing.aiSilenceMs : 3000;
-  let startSeq = startSnap && Number.isFinite(startSnap.seq) ? startSnap.seq : null;
-  let lastText = startSnap ? String(startSnap.cur || '') : '';
-  let lastRaw = lastText;
-  let changedAt = Date.now();
-  while (Date.now() - start < cfg.timing.aiMaxWaitMs) {
-    const snap = await readChat(page);
-    if (!snap) {
-      const q = await readQuestion(page, cfg);
-      if (q.text) return { raw: q.raw, text: q.text };
-      await sleep(200);
-      continue;
-    }
-    if (startSeq === null) startSeq = snap.seq;
-    const t = String(snap.cur || '');
-    if (t !== lastText) { lastText = t; lastRaw = t; changedAt = Date.now(); }
-    if (!t) {
-      const last = snap.streams[snap.streams.length - 1];
-      if (last && snap.seq > startSeq) return { raw: last, text: cleanQuestion(cfg, last) };
-      if (Date.now() - start >= silenceMs) return { raw: lastRaw, text: lastRaw ? cleanQuestion(cfg, lastRaw) : '' };
-    } else if (accept(t) && Date.now() - changedAt >= silenceMs) {
-      return { raw: lastRaw || t, text: cleanQuestion(cfg, t) };
-    }
-    await sleep(150);
-  }
-  log(`WARN: AI turn not detected as finished within ${Math.round(cfg.timing.aiMaxWaitMs / 1000)}s`);
-  return { raw: lastRaw, text: lastRaw ? cleanQuestion(cfg, lastRaw) : '' };
-}
-
 /** Join candidate transcript lines into the turn whose [speakStart, nextQuestion] window contains them. */
 function assignTranscript(turns, lines, firstAiAt) {
   const list = Array.isArray(lines) ? lines : [];
@@ -508,6 +395,10 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   let firstAiAt = null;
   let lastTurnEnd = t0;
   const chat = newChatState();
+  // Ack fallback: an ignored acknowledgement becomes the question if no further AI
+  // message arrives within ackFallbackMs (prevents cut-off texts from timing out).
+  let pendingAck = null;
+  const ackFallbackMs = Number.isFinite(cfg.timing.ackFallbackMs) ? cfg.timing.ackFallbackMs : 12000;
 
   const prelude = Array.isArray(script.prelude) ? script.prelude : [];
   const usedPrelude = new Set();
@@ -531,6 +422,23 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   const isQuestionText = (t) => looksLikeQuestion(t) || isExpectedQuestion(t);
 
   const speakPrelude = async (pi, chunk, raw) => {
+    const baseSeq = Number.isFinite(chat.lastTotal) ? chat.lastTotal : null;
+    const gate = await gateBeforeSpeaking(page, cfg, {
+      text: chunk,
+      log,
+      allowPartial: (t) => preludeHit(t) >= 0,
+      questionFinished: true,
+      baseSeq: baseSeq,
+    });
+    if (gate.reason === 'ai-continued') {
+      events.push({ at: stamp(t0), type: 'ai-continued', text: raw || chunk });
+      log(`ai-continued; not speaking prelude "${chunk.slice(0, 90)}"`);
+      return;
+    }
+    if (gate.reason === 'timeout') {
+      log(`WARN: pre-speak gate timed out for prelude; answering anyway`);
+      events.push({ at: stamp(t0), type: 'gate-timeout', text: raw || chunk });
+    }
     usedPrelude.add(pi);
     lastQ = chunk;
     lastRawQ = raw || chunk;
@@ -557,15 +465,29 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     if (await isDone(page, cfg.selectors.done)) { ended = 'done'; break; }
 
     let msg = null;
-    if (queued) {
+    let fromAckFallback = false;
+
+    // Ack fallback: a previously-ignored acknowledgement with no follow-up within
+    // ackFallbackMs is treated as the question (prevents cut-off texts timing out).
+    if (pendingAck && Date.now() - pendingAck.at >= ackFallbackMs) {
+      fromAckFallback = true;
+      msg = { raw: pendingAck.raw, text: pendingAck.chunk };
+      pendingAck = null;
+    } else if (queued) {
       msg = queued;
       queued = null;
     } else {
-      const r = await waitForAiMessage(page, cfg, chat, cfg.timing.aiMaxWaitMs, log);
+      const waitTimeout = pendingAck
+        ? Math.max(100, ackFallbackMs - (Date.now() - pendingAck.at))
+        : cfg.timing.aiMaxWaitMs;
+      const r = await waitForAiMessage(page, cfg, chat, waitTimeout, log);
       if (r.kind === 'done') { ended = 'done'; break; }
       if (r.kind === 'timeout') continue;
       msg = r;
     }
+
+    // A new (non-fallback) message arrived: the pending ack was genuine, clear it.
+    if (!fromAckFallback && pendingAck) pendingAck = null;
 
     const raw = String(msg.raw || '').trim();
     const chunk = String(msg.text || cleanQuestion(cfg, raw) || '').trim();
@@ -594,14 +516,15 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
 
     // ---- small-talk prelude (greeting / "sounds good" / "are you still there?") ----
     const pi = preludeHit(chunk);
-    if (pi >= 0) {
+    if (pi >= 0 && !fromAckFallback) {
       await speakPrelude(pi, chunk, raw);
       continue;
     }
 
-    // Acknowledgements ("Thanks for sharing that.") are finished messages too, but they are
-    // not questions. Speaking here was what made the old bot talk over Neha and chase loops.
-    if (!isQuestionText(chunk)) {
+    // Acknowledgements are finished messages but not questions. Remember it as a candidate
+    // fallback question: if no further AI message arrives within ackFallbackMs, answer it.
+    if (!isQuestionText(chunk) && !fromAckFallback) {
+      pendingAck = { raw, chunk, at: Date.now() };
       events.push({ at: stamp(t0), type: 'ack', text: raw || chunk });
       log(`ignoring acknowledgement (not a question): "${chunk.slice(0, 90)}"`);
       continue;
@@ -612,6 +535,27 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     const qRaw = raw || q;
     lastQ = q;
     lastRawQ = qRaw;
+    const questionCapturedAt = Date.now();
+
+    // Gate: only speak when the AI has really finished. Runs before any state
+    // mutation so an ai-continued cleanly discards the prepared answer.
+    const baseSeq = Number.isFinite(chat.lastTotal) ? chat.lastTotal : null;
+    const gate = await gateBeforeSpeaking(page, cfg, {
+      text: q,
+      log,
+      allowPartial: (t) => preludeHit(t) >= 0,
+      questionFinished: true,
+      baseSeq: baseSeq,
+    });
+    if (gate.reason === 'ai-continued') {
+      events.push({ at: stamp(t0), type: 'ai-continued', question: q });
+      log(`ai-continued; not speaking "${q.slice(0, 90)}", discarding answer`);
+      continue;
+    }
+    if (gate.reason === 'timeout') {
+      log(`WARN: pre-speak gate timed out; answering anyway`);
+      events.push({ at: stamp(t0), type: 'gate-timeout', question: q });
+    }
 
     const sims = expected.map((e) => similarity(q, e.question));
     const best = sims.length ? sims.indexOf(Math.max(...sims)) : -1;
@@ -625,6 +569,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       matchedExpected: matched,
       similarity: best >= 0 ? Math.round(sims[best] * 100) / 100 : 0,
       fromTranscript: false,
+      fromAckFallback: !!fromAckFallback,
     };
 
     let choice = null;
@@ -707,6 +652,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
 
     const answerFile = path.isAbsolute(item.audio) ? item.audio : path.resolve(opts.answersDir || 'fixtures/answers', item.audio);
     const speakStart = Date.now();
+    const captureToSpeakMs = speakStart - questionCapturedAt;
     let durMs = 0;
     try {
       durMs = await speak(page, answerFile);
@@ -742,6 +688,16 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
       aiWaitMs,
       aiAudioDetected: true,
       fromTranscript: false,
+      fromAckFallback: !!fromAckFallback,
+      gate: {
+        reason: gate.reason,
+        waitedMs: gate.waitedMs,
+        bubbleGone: gate.bubbleGone,
+        finalText: gate.finalText,
+        partial: gate.partial,
+      },
+      captureToSpeakMs,
+      finalTextRefreshed: !!(gate.finalText && gate.finalText !== q),
       speakStartedAt: Math.round((speakStart - t0) / 100) / 10,
       speakEndedAt: Math.round((speakEnd - t0) / 100) / 10,
       nextQuestionAt: null,

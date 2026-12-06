@@ -411,6 +411,8 @@ function checkLengthBudget() {
     ['12-message interview processed', messagesSeen === 12],
     ['bubble removal ends a turn', bubbleRun.ended === 'done' && bubbleRun.turns.length === 1 && bubbleRun.turns[0].question === 'What is your notice period?'],
     ['prelude recorded', bubbleRun.prelude.length === 1 && bubbleRun.prelude[0].answerId === 'intro'],
+    ['gate trace fields present on turns', good.run.turns.every((t) => t.gate && typeof t.gate.reason === 'string' && typeof t.captureToSpeakMs === 'number' && typeof t.finalTextRefreshed === 'boolean')],
+    ['gate reason is gates-passed on a settled mock', good.run.turns.every((t) => t.gate.reason === 'gates-passed')],
     ['one-word AI reply', hmmTurn && hmmTurn.answerId === 'hmm'],
     ['split candidate lines joined', splitTurn && /careful and persistent/.test(splitTurn.transcriptText) && /check evidence/.test(splitTurn.transcriptText)],
     ['transcriptSource ui with candidate lines', bigRun.transcriptSource === 'ui'],
