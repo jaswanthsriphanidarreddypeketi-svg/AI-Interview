@@ -207,6 +207,35 @@ const gateContinueScenario = {
     { text: 'What is your greatest strength?', bubbleMs: 300, voiceMs: 300, transcript: strengthAnswer },
   ],
 };
+
+// The live failure: "Are you still there? Take your time..." arrives while the persona answer
+// is being prepared. The prepared answer must NOT be thrown away; the prelude is spoken first
+// and then the same answer is spoken exactly once.
+const keepAliveKeepScenario = {
+  simulateAudio: true,
+  speakMs: 300,
+  betweenMs: 200,
+  silenceMs: 400,
+  questions: [
+    { text: gateQuestion, bubbleMs: 300, voiceMs: 300, nextAfterMs: 500 },
+    { text: 'Are you still there? Take your time — just let me know when you\'re ready.', bubbleMs: 300, voiceMs: 300, transcript: notice },
+  ],
+};
+
+// A real new question while preparing must discard the stale answer; the new question is then
+// answered next. Later the original question is repeated, which must hit the per-question cache
+// instead of calling the model a second time for the same text.
+const cacheReaskScenario = {
+  simulateAudio: true,
+  speakMs: 300,
+  betweenMs: 200,
+  silenceMs: 400,
+  questions: [
+    { text: gateQuestion, bubbleMs: 300, voiceMs: 300, nextAfterMs: 350 },
+    { text: 'What is your greatest strength?', bubbleMs: 300, voiceMs: 300, transcript: strengthAnswer },
+    { text: gateQuestion, bubbleMs: 300, voiceMs: 300, transcript: notice },
+  ],
+};
 const ackFallbackScenario = {
   speakMs: 250,
   betweenMs: 200,
@@ -232,8 +261,9 @@ const repeatKeepAliveScenario = {
 };
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
-const personaStub = (llmMs) => ({
+const personaStub = (llmMs, calls) => ({
   answer: async ({ question, turnIndex }) => {
+    if (Array.isArray(calls)) calls.push(question); // one entry per model call (a cache hit adds none)
     await delay(llmMs); // model the persona LLM delay the gate must tolerate
     return {
       ok: true,
@@ -284,6 +314,7 @@ async function runBot(name, scenario, script = botScript, opts = {}) {
     log: (m) => console.log(`  [${name}] ${m}`),
     persona: opts.persona || null,
     gateBeforeSpeaking: opts.gateBeforeSpeaking || undefined,
+    discardOnContinue: !!opts.discardOnContinue,
   });
   const uiTrace = await page.evaluate(() => (window.__mockTrace ? window.__mockTrace() : null)).catch(() => null);
   Object.defineProperty(runLog, 'uiTrace', { value: uiTrace, enumerable: false });
@@ -450,6 +481,11 @@ function checkLengthBudget() {
   const ackFallbackRun = await runBot('gate-ack-fallback', ackFallbackScenario, selectionScript, { settleMs: 200, cfg: { timing: { ...gateTiming, ackFallbackMs: 1500 } } });
   const gateDisabledRun = await runBot('gate-disabled', gateWaitScenario, selectionScript, { settleMs: 200, gateBeforeSpeaking: noGate, cfg: { timing: gateTiming } });
   const repeatRun = await runBot('repeat-keepalive', repeatKeepAliveScenario, repeatScript, { settleMs: 200, cfg: { timing: { ...gateTiming, ackFallbackMs: 1500 } } });
+  const keepAliveCalls = [];
+  const keepAliveRun = await runBot('keepalive-during-prep', keepAliveKeepScenario, repeatScript, { settleMs: 200, cfg: { timing: gateTiming }, persona: personaStub(700, keepAliveCalls) });
+  const keepAliveDiscardRun = await runBot('keepalive-negative-control', keepAliveKeepScenario, repeatScript, { settleMs: 200, cfg: { timing: gateTiming }, persona: personaStub(700), discardOnContinue: true });
+  const cacheCalls = [];
+  const cacheRun = await runBot('cache-reask', cacheReaskScenario, repeatScript, { settleMs: 200, cfg: { timing: gateTiming }, persona: personaStub(700, cacheCalls) });
   const gateWaitTurn = gateWaitRun.turns[0];
   const continueTexts = gateContinueRun.asked.map((a) => a.text);
   const continueEvent = gateContinueRun.events.find((e) => e.type === 'ai-continued');
@@ -497,6 +533,15 @@ function checkLengthBudget() {
   const repeatPrelude = repeatRun.prelude.filter((p) => p.answerId === 'still-there');
   const repeatAskedTexts = repeatRun.asked.map((a) => a.text);
   console.log(`  repeat-keepalive: still-there preludes=${repeatPrelude.length} asked=${JSON.stringify(repeatAskedTexts)} turns=${repeatRun.turns.length} ended=${repeatRun.ended}`);
+  const keepAlivePrelude = keepAliveRun.prelude.filter((p) => p.answerId === 'still-there');
+  const keepAliveTurn = keepAliveRun.turns[0];
+  const keepAliveBefore = keepAlivePrelude.length === 1 && !!keepAliveTurn
+    && keepAlivePrelude[0].speakStartedAt <= keepAliveTurn.speakStartedAt;
+  const keepAliveSpeaks = keepAliveRun.uiTrace ? keepAliveRun.uiTrace.speaks.length : -1;
+  console.log(`  keepalive-during-prep: preludes=${keepAlivePrelude.length} turns=${keepAliveRun.turns.length} speaks=${keepAliveSpeaks} personaCalls=${keepAliveCalls.length} preludeBeforeAnswer=${keepAliveBefore} ended=${keepAliveRun.ended}`);
+  console.log(`  keepalive-negative-control: turns=${keepAliveDiscardRun.turns.length} preludes=${keepAliveDiscardRun.prelude.length} ended=${keepAliveDiscardRun.ended}`);
+  const cacheTurns = cacheRun.personaTurns || [];
+  console.log(`  cache-reask: asked=${JSON.stringify(cacheRun.asked.map((a) => a.text))} turns=${cacheRun.turns.length} personaCalls=${cacheCalls.length} cached=${JSON.stringify(cacheTurns.map((p) => !!p.cached))}`);
   console.log(`  overlaps (${BREAK_GATE ? 'BROKEN gate' : 'real gates'}) wait=${waitOverlap.count} continue=${continueOverlap.count} ack=${ackOverlap.count}`);
   console.log(`  overlaps (gate disabled) ${disabledOverlap.count}`);
 
@@ -545,6 +590,11 @@ function checkLengthBudget() {
     ['gate: negative control (gate disabled) does overlap, so the assertion can fail', disabledOverlap.count > 0],
     ['keep-alive: repeated "Are you still there?" spoken as the prelude each time, never answered', repeatPrelude.length === 2 && repeatRun.asked.length === 1 && repeatAskedTexts[0] === 'What is your notice period?' && repeatRun.turns.length === 1],
     ['outro: ends the run instead of ack-fallback answering it', repeatRun.ended === 'done' && !repeatAskedTexts.some((t) => /reached the end|hiring team|participation/i.test(t))],
+    ['keep-alive while preparing: prelude spoken first, then the same answer exactly once', !!keepAliveTurn && keepAliveTurn.question === gateQuestion && keepAliveRun.turns.length === 1 && keepAlivePrelude.length === 1 && keepAliveBefore && keepAliveCalls.length === 1 && keepAliveSpeaks === 2],
+    ['keep-alive while preparing: negative control (discardOnContinue) drops the answer, so the assertion can fail', keepAliveDiscardRun.turns.length === 0],
+    ['one model call per question: re-ask of a discarded question reuses the prepared answer', cacheCalls.length === 2 && cacheRun.turns.length === 2 && cacheTurns.length === 2 && cacheTurns[1].cached === true],
+    ['inbound energy audit: flat probe becomes a run-level warning', !!good.run.inboundEnergy && good.run.inboundEnergy.changed === false && good.run.events.some((e) => e.type === 'audio-probe-flat')],
+    ['inbound energy audit: real probe change is reported', !!gateWaitRun.inboundEnergy && gateWaitRun.inboundEnergy.changed === true && gateWaitRun.inboundEnergy.maxRate > 0],
     ['one-word AI reply', hmmTurn && hmmTurn.answerId === 'hmm'],
     ['split candidate lines joined', splitTurn && /careful and persistent/.test(splitTurn.transcriptText) && /check evidence/.test(splitTurn.transcriptText)],
     ['transcriptSource ui with candidate lines', bigRun.transcriptSource === 'ui'],

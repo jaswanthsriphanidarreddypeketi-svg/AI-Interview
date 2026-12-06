@@ -161,7 +161,7 @@ function writeQaReport(dir, { run = {}, result = {}, expected = [], meta = {} } 
   const tl = turns.map((t) => `<tr><td>${t.index + 1}</td><td>${t.speakStartedAt}s → ${t.speakEndedAt}s</td><td>${Math.round((t.answerDurationMs || 0) / 100) / 10}s</td><td>${Math.round((t.aiWaitMs || 0) / 100) / 10}s${t.aiAudioDetected ? '' : ' (captured via fallback)'}</td><td>${t.nextQuestionLatencyMs === null || t.nextQuestionLatencyMs === undefined ? 'TIMEOUT' : `${Math.round(t.nextQuestionLatencyMs / 100) / 10}s`}</td></tr>`).join('');
 
   const events = Array.isArray(run.events) ? run.events : [];
-  const ev = events.length ? `<h3>Events</h3><table>${events.map((e) => `<tr><td>${e.at}s</td><td>${esc(e.type)}</td><td class="t">${esc(e.question || '')}</td></tr>`).join('')}</table>` : '';
+  const ev = events.length ? `<h3>Events</h3><table>${events.map((e) => `<tr><td>${e.at}s</td><td>${esc(e.type)}</td><td class="t">${esc(e.text || e.question || '')}</td></tr>`).join('')}</table>` : '';
   const fullTranscript = Array.isArray(run.fullTranscript) ? run.fullTranscript : [];
   const tr = fullTranscript.map((l) => `<tr><td>${l.candidate ? 'candidate' : 'ai'}</td><td class="t">${esc(l.text)}</td></tr>`).join('') || '<tr><td colspan="2">No transcript lines captured - check selectors.transcriptLine</td></tr>';
 
@@ -207,11 +207,17 @@ function writeQaReport(dir, { run = {}, result = {}, expected = [], meta = {} } 
   const scriptHash = scriptInfo.text
     ? crypto.createHash('sha256').update(scriptInfo.text).digest('hex').slice(0, 12)
     : 'unavailable';
+  const inbound = run.inboundEnergy || null;
+  const inboundRow = inbound
+    ? `<tr><td>Inbound audio probe</td><td>${inbound.probeAvailable
+      ? (inbound.changed ? `changed (max ${esc(inbound.maxRate)}/s, energy Δ${esc(inbound.energyDelta)})` : 'present, but never changed (gate used text timing)')
+      : 'unavailable (gate used text timing)'} · ${esc(inbound.turnsSampled)} turn(s) sampled</td></tr>`
+    : '';
   const metaTable = `<h3>Run metadata</h3><table class="meta">
 <tr><td>Script file hash</td><td><code>${esc(scriptHash)}</code> · ${esc(scriptInfo.path)}</td></tr>
 <tr><td>Thresholds</td><td><code>${esc(JSON.stringify(thresholds))}</code></td></tr>
 <tr><td>Git commit</td><td><code>${esc(gitCommit())}</code></td></tr>
-<tr><td>Transcript source</td><td>${esc(transcriptSource)}</td></tr>
+<tr><td>Transcript source</td><td>${esc(transcriptSource)}</td></tr>${inboundRow}
 </table>`;
 
   const summary = `<div class="kpis">

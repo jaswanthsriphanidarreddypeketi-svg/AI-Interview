@@ -296,6 +296,24 @@ const isCompleteQuestion = (t) => /\?\s*$/.test(String(t || ''));
 
 const QUESTION_START = /^(how|what|why|when|where|who|which|can|could|would|should|do|does|did|are|is|was|were|have|has|had|tell me|describe|walk me|share|explain|give me|let'?s talk)\b/i;
 
+// Bound the "AI kept talking while the answer was prepared" loop. A keep-alive, reminder, or ack
+// keeps the prepared answer; a real new question discards it.
+const MAX_REGATES = 3;
+
+// A shared question stem ("What is your ...?") must not make two different questions look the
+// same. The re-gate uses a stricter test than the scripted-answer re-ask heuristic.
+const SAME_QUESTION_STRICT = 0.8;
+
+/** True when `a` restates `b` (exact, near-exact, or a prefix), not merely the same stem. */
+function isSameQuestionText(a, b) {
+  const na = normalize(a); const nb = normalize(b);
+  if (!na.length || !nb.length) return false;
+  if (na.join(' ') === nb.join(' ')) return true;
+  const [short, long] = na.length <= nb.length ? [na, nb] : [nb, na];
+  if (short.length >= 4 && long.slice(0, short.length).join(' ') === short.join(' ')) return true;
+  return similarity(a, b) >= SAME_QUESTION_STRICT;
+}
+
 /** True for a real question, not an acknowledgement such as "Thanks for sharing that." */
 function looksLikeQuestion(t) {
   const s = String(t || '').trim();
@@ -409,6 +427,10 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   const t0 = Date.now();
   const asked = []; const turns = []; const events = []; const preludeLog = [];
   const personaTurns = [];
+  // One persona/LLM+TTS result per question text. A re-gate or a re-read of the same question
+  // must never call the model again; the prepared audio is reused verbatim.
+  const personaAnswers = new Map();
+  const discardOnContinue = !!opts.discardOnContinue; // test-only negative control (old behavior)
   const expected = Array.isArray(script.items) ? script.items : [];
   const state = ensureState({ thresholds: cfg.thresholds });
   let lastQ = ''; let lastRawQ = ''; let ended = 'unknown';
@@ -445,13 +467,16 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   const isQuestionText = (t) => looksLikeQuestion(t) || isExpectedQuestion(t);
 
   const gateFn = opts.gateBeforeSpeaking || gateBeforeSpeaking;
-  const speakPrelude = async (pi, chunk, raw) => {
+  const speakPrelude = async (pi, chunk, raw, { stillStreaming = false } = {}) => {
     const baseCount = Number.isFinite(chat.lastTotal) ? chat.lastTotal : null;
     const gate = await gateFn(page, cfg, {
       text: chunk,
       log,
       allowPartial: (t) => preludeHit(t) >= 0,
-      messageFinished: true,
+      // When the keep-alive bubble may still be on screen (it arrived while an answer was
+      // being prepared), treat it as a live message and wait for it to finish instead of
+      // mistaking it for a brand-new AI message.
+      messageFinished: !stillStreaming,
       baseCount,
     });
     if (gate.reason === 'ai-continued') {
@@ -586,13 +611,23 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     let personaResult = null;
     let personaTurnEntry = null;
     let personaFallbackEvent = null;
+    let personaCached = false;
     if (persona) {
       const questionAt = Date.now();
       const turnIndex = turns.length;
-      try {
-        personaResult = await persona.answer({ question: q, turnIndex, questionAt });
-      } catch (e) {
-        personaResult = { ok: false, error: (e && e.message) || 'persona-error', totalMs: Date.now() - questionAt };
+      const cacheKey = normalize(q).join(' ') || String(q).trim().toLowerCase();
+      if (personaAnswers.has(cacheKey)) {
+        // A re-gate or a re-read of the same question must never call the model twice.
+        personaResult = personaAnswers.get(cacheKey);
+        personaCached = true;
+        log(`reusing the prepared persona answer for this question (no second model call)`);
+      } else {
+        try {
+          personaResult = await persona.answer({ question: q, turnIndex, questionAt });
+        } catch (e) {
+          personaResult = { ok: false, error: (e && e.message) || 'persona-error', totalMs: Date.now() - questionAt };
+        }
+        if (personaResult && personaResult.ok) personaAnswers.set(cacheKey, personaResult);
       }
       if (personaResult && personaResult.ok) {
         const item = {
@@ -641,6 +676,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
         attempts: personaResult && personaResult.attempts,
         error: personaResult && personaResult.error,
         replay: !!(personaResult && personaResult.replay),
+        cached: personaCached,
         speakMs: null,
       };
     } else {
@@ -661,19 +697,92 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     askedEntry.matchedId = choice.matchedId;
 
     // Gate immediately before speaking. The answer is fully prepared (the persona LLM has
-    // already run), but NOTHING is marked asked/answered yet. If the AI kept talking while
-    // the answer was prepared, discard it: a stale answer must never be spoken.
-    const gate = await gateFn(page, cfg, {
-      text: q,
-      log,
-      allowPartial: (t) => preludeHit(t) >= 0,
-      messageFinished: true,
-      baseCount,
-    });
-    if (gate.reason === 'ai-continued') {
+    // already run), but NOTHING is marked asked/answered yet.
+    //
+    // If the AI keeps talking while the answer is prepared, classify the new message:
+    //   - keep-alive / prelude ("Are you still there?") -> speak the prelude clip, then
+    //     re-gate and speak the SAME prepared answer
+    //   - reminder or acknowledgement                  -> ignore, re-gate, keep the answer
+    //   - the same question restated                    -> ignore, re-gate, keep the answer
+    //   - a genuinely new question                      -> discard the stale answer
+    // Bounded by MAX_REGATES so a chatty AI cannot keep us here forever.
+    let gate = null;
+    let discarded = false;
+    let regates = 0;
+    while (true) {
+      gate = await gateFn(page, cfg, {
+        text: q,
+        log,
+        allowPartial: (t) => preludeHit(t) >= 0,
+        messageFinished: true,
+        baseCount: Number.isFinite(chat.lastTotal) ? chat.lastTotal : baseCount,
+      });
+      if (gate.reason !== 'ai-continued') break;
+      if (discardOnContinue) {
+        events.push({ at: stamp(t0), type: 'ai-continued', question: q, negativeControl: true });
+        log(`ai-continued; not speaking "${q.slice(0, 90)}", discarding answer (negative control)`);
+        discarded = true;
+        break;
+      }
+      if (regates >= MAX_REGATES) {
+        events.push({ at: stamp(t0), type: 'ai-continued', question: q, discarded: true, regates });
+        log(`ai-continued ${regates + 1} times while preparing the answer; discarding to avoid a loop`);
+        discarded = true;
+        break;
+      }
+      regates += 1;
+      events.push({ at: stamp(t0), type: 'ai-continued', question: q, regate: regates });
+      log(`ai-continued (re-gate ${regates}/${MAX_REGATES}); classifying the new message`);
+
+      const cont = await waitForAiMessage(page, cfg, chat, Math.min(Number(cfg.timing.aiMaxWaitMs) || 15000, 15000), log);
+      if (cont.kind === 'done') { ended = 'done'; discarded = true; break; }
+      if (cont.kind === 'timeout') {
+        log('ai-continued but no finished message was readable; re-gating');
+        continue;
+      }
+      const craw = String(cont.raw || '').trim();
+      const ctext = String(cont.text || cleanQuestion(cfg, craw) || '').trim();
+      if (!ctext) continue;
+
+      if (cfg.doneText && (cfg.doneText.test(craw) || cfg.doneText.test(ctext))) {
+        events.push({ at: stamp(t0), type: 'outro', text: craw || ctext });
+        log(`interview outro detected: "${ctext.slice(0, 90)}"`);
+        ended = 'done';
+        discarded = true;
+        break;
+      }
+      if (cfg.reminderText && (cfg.reminderText.test(craw) || cfg.reminderText.test(ctext))) {
+        events.push({ at: stamp(t0), type: 'reminder', text: craw || ctext });
+        log(`reminder during preparation; keeping the prepared answer: "${ctext.slice(0, 90)}"`);
+        continue;
+      }
+      const cpi = preludeHit(ctext);
+      if (cpi >= 0) {
+        log('keep-alive during preparation; speaking the prelude, then the prepared answer');
+        await speakPrelude(cpi, ctext, craw, { stillStreaming: true });
+        continue;
+      }
+      if (isSameQuestionText(ctext, q)) {
+        events.push({ at: stamp(t0), type: 'ai-repeated', question: q, text: craw || ctext });
+        log('AI restated the same question; keeping the prepared answer');
+        continue;
+      }
+      if (!isQuestionText(ctext)) {
+        events.push({ at: stamp(t0), type: 'ack', text: craw || ctext });
+        log(`ignoring acknowledgement during preparation: "${ctext.slice(0, 90)}"`);
+        continue;
+      }
+      // A genuinely new question: the prepared answer is stale. Queue the new question so the
+      // main loop answers it next instead of waiting for another message.
+      events.push({ at: stamp(t0), type: 'ai-continued-new-question', question: q, newQuestion: ctext });
+      log(`ai-continued with a new question; discarding the answer to "${q.slice(0, 90)}"`);
+      queued = { raw: craw, text: ctext };
+      discarded = true;
+      break;
+    }
+    if (discarded) {
       restoreAnswerState(state, stateBeforeAnswer);
-      events.push({ at: stamp(t0), type: 'ai-continued', question: q });
-      log(`ai-continued; not speaking "${q.slice(0, 90)}", discarding answer`);
+      if (ended === 'done') break;
       continue;
     }
     if (gate.reason === 'timeout') {
@@ -736,6 +845,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     if (persona) {
       turn.personaSource = choice.answerSource;
       turn.personaFallback = choice.answerSource === 'persona-fallback';
+      turn.personaCached = personaCached;
       turn.llmMs = personaResult && personaResult.llmMs;
       turn.ttsMs = personaResult && personaResult.ttsMs;
       turn.totalMs = personaResult && personaResult.totalMs;
@@ -832,6 +942,29 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
   }
   assignTranscript(turns, transcript.lines, firstAiAt);
   const transcriptSource = transcript.lines.some((l) => l.candidate) ? 'ui' : 'none';
+
+  // Run-level inbound-audio audit: if the probe never changed, the gate could only use text
+  // timing and cannot actually hear when Neha stops talking. Say so once, loudly.
+  const gateAudio = turns.map((t) => t.gate && t.gate.audio).filter(Boolean);
+  const probeAvailable = gateAudio.some((a) => a.available);
+  const probeChanged = gateAudio.some((a) => a.changed || Number(a.maxRate) > 0);
+  const flatProbe = turns.length > 0 && gateAudio.length === turns.length && !probeChanged;
+  const energyDeltas = gateAudio.map((a) => (Number.isFinite(a.firstE) && Number.isFinite(a.lastE) ? a.lastE - a.firstE : 0));
+  const inboundEnergy = {
+    probeAvailable,
+    changed: probeChanged,
+    maxRate: gateAudio.length ? Math.max(...gateAudio.map((a) => Number(a.maxRate) || 0)) : 0,
+    energyDelta: energyDeltas.length ? Math.max(...energyDeltas) : 0,
+    turnsSampled: gateAudio.length,
+  };
+  if (flatProbe) {
+    const detail = probeAvailable
+      ? 'window.__nova.inboundEnergy() never changed during any pre-speak gate'
+      : 'window.__nova.inboundEnergy() was unavailable during every pre-speak gate';
+    log(`WARN: ${detail}; the gate could not hear the AI and used text timing only (${turns.length} turn(s), maxRate 0)`);
+    events.push({ at: stamp(t0), type: 'audio-probe-flat', text: detail });
+  }
+
   log(`finished: ${ended} after ${stamp(t0)}s, ${turns.length} answer(s), transcript source ${transcriptSource}`);
   const result = {
     ended,
@@ -843,6 +976,7 @@ async function runInterviewBot(page, cfg, script, opts = {}) {
     prelude: preludeLog,
     transcriptSource,
     speakerLabels: transcript.speakerLabels,
+    inboundEnergy,
   };
   if (persona) {
     result.personaTurns = personaTurns;

@@ -63,7 +63,7 @@ async function gateBeforeSpeaking(page, cfg, opts = {}) {
   const t0 = Date.now();
   const signals = [];
   const mark = (name) => { if (!signals.some((s) => s.name === name)) signals.push({ name, atMs: Date.now() - t0 }); };
-  const audio = { available: false, samples: 0, maxRate: 0, lastRate: 0 };
+  const audio = { available: false, samples: 0, maxRate: 0, lastRate: 0, firstE: null, lastE: null, changed: false };
 
   let lastEnergy = null;
   let quietSince = null;
@@ -117,6 +117,9 @@ async function gateBeforeSpeaking(page, cfg, opts = {}) {
     const en = await rd.energy();
     if (en) {
       audio.available = true;
+      if (audio.firstE === null) audio.firstE = en.e;
+      audio.lastE = en.e;
+      audio.changed = audio.lastE > audio.firstE;
       if (lastEnergy && en.ts > lastEnergy.ts) {
         const rate = (en.e - lastEnergy.e) / ((en.ts - lastEnergy.ts) / 1000);
         audio.samples += 1; audio.lastRate = rate; audio.maxRate = Math.max(audio.maxRate, rate);
